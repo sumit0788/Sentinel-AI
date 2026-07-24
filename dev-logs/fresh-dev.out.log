@@ -1,0 +1,22 @@
+
+> sentinel-ai-monorepo@1.0.0 dev
+> concurrently "npm run dev --prefix backend" "npm run dev --prefix frontend"
+
+[1] 
+[1] > sentinel-ai-frontend@1.0.0 dev
+[1] > vite
+[1] 
+[0] 
+[0] > sentinel-ai-backend@1.0.0 dev
+[0] > node --watch server.js
+[0] 
+[0] ◇ injected env (11) from .env // tip: ⌘ enable debugging { debug: true }
+[0] ◇ injected env (0) from .env // tip: ◈ encrypted .env [www.dotenvx.com]
+[0] ◇ injected env (0) from .env // tip: ⌁ auth for agents [www.vestauth.com]
+[1] 
+[1]   [32m[1mVITE[22m v5.4.21[39m  [2mready in [0m[1m519[22m[2m[0m ms[22m
+[1] 
+[1]   [32m➜[39m  [1mLocal[22m:   [36mhttp://localhost:[1m5173[22m/[39m
+[1]   [32m➜[39m  [1mNetwork[22m: [36mhttp://192.168.56.1:[1m5173[22m/[39m
+[1]   [32m➜[39m  [1mNetwork[22m: [36mhttp://10.241.161.22:[1m5173[22m/[39m
+[0] Sentinel AI API running on http://localhost:5001

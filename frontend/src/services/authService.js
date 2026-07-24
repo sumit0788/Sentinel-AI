@@ -1,0 +1,81 @@
+const API_ORIGIN = import.meta.env.VITE_API_ORIGIN || 'http://localhost:5001';
+const AUTH_URL = `${API_ORIGIN}/auth`;
+const API_URL = `${API_ORIGIN}/api`;
+const TOKEN_STORAGE_KEY = 'sentinel_jwt';
+
+export function getStoredToken() {
+  return localStorage.getItem(TOKEN_STORAGE_KEY);
+}
+
+export function setStoredToken(token) {
+  if (token) {
+    localStorage.setItem(TOKEN_STORAGE_KEY, token);
+  }
+}
+
+export function clearStoredToken() {
+  localStorage.removeItem(TOKEN_STORAGE_KEY);
+}
+
+export function getAuthHeaders() {
+  const token = getStoredToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
+async function requestJson(url, options = {}) {
+  const response = await fetch(url, {
+    ...options,
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      ...getAuthHeaders(),
+      ...(options.headers || {})
+    }
+  });
+
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.message || `Request failed with ${response.status}`);
+  }
+
+  return data;
+}
+
+export function fetchCurrentUser() {
+  return requestJson(`${API_URL}/me`);
+}
+
+export async function loginWithJwt({ email, password }) {
+  const data = await requestJson(`${AUTH_URL}/login`, {
+    method: 'POST',
+    body: JSON.stringify({ email, password })
+  });
+
+  setStoredToken(data.token);
+  return data;
+}
+
+export async function signupWithJwt({ name, email, password }) {
+  const data = await requestJson(`${AUTH_URL}/signup`, {
+    method: 'POST',
+    body: JSON.stringify({ name, email, password })
+  });
+
+  setStoredToken(data.token);
+  return data;
+}
+
+export function logout() {
+  clearStoredToken();
+  return requestJson(`${AUTH_URL}/logout`, {
+    method: 'POST'
+  });
+}
+
+export function googleLogin() {
+  window.location.href = `${AUTH_URL}/google`;
+}
+
+export function githubLogin() {
+  window.location.href = `${AUTH_URL}/github`;
+}

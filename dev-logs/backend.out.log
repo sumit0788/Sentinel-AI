@@ -1,0 +1,6 @@
+
+> sentinel-ai-backend@1.0.0 dev
+> node --watch server.js
+
+◇ injected env (5) from .env // tip: ⌘ custom filepath { path: '/custom/path/.env' }
+Sentinel AI API running on http://localhost:5001
