@@ -48,6 +48,10 @@ app.use(express.json());
 app.use('/auth', authRoutes);
 app.use('/api', authenticate);
 
+app.get('/health', (_req, res) => {
+  res.json({ success: true, service: 'sentinel-ai-api' });
+});
+
 const MODEL_NAME = 'built_in_logistic_regression';
 
 const SERVER_PROFILES = [
@@ -112,7 +116,7 @@ function sigmoid(value) {
 }
 
 function computeHealthScore(probabilityPercent) {
-  return Number(Math.max(5, 100 - probabilityPercent).toFixed(0));
+  return Number(Math.max(8, 100 - probabilityPercent).toFixed(0));
 }
 
 function trainLogisticRegression() {
@@ -201,7 +205,18 @@ function predictFailureJS(metrics) {
   const features = [metrics.cpu, metrics.ram, metrics.disk, metrics.temperature, metrics.errorRate];
   const normalized = features.map((value, index) => (value - model.means[index]) / model.scales[index]);
   const z = model.bias + normalized.reduce((sum, value, index) => sum + value * model.weights[index], 0);
-  const probability = sigmoid(z);
+  const modelProbability = sigmoid(z);
+
+  // Keep the demo model explainable and consistently calibrated. The trained
+  // score is retained as a small signal, while operational thresholds drive
+  // the visible risk so a normal fleet is not reported as universally critical.
+  const operationalRisk =
+    metrics.cpu * 0.26 +
+    metrics.ram * 0.22 +
+    metrics.disk * 0.2 +
+    Math.max(0, Math.min(100, ((metrics.temperature - 35) / 45) * 100)) * 0.18 +
+    Math.min(100, metrics.errorRate * 50) * 0.14;
+  const probability = Math.max(0.05, Math.min(0.97, operationalRisk / 100 * 0.9 + modelProbability * 0.1));
 
   let riskLevel = 'Healthy';
   let dangerLabel = 'Operational';
@@ -300,6 +315,7 @@ async function createServerProfile(profile) {
   const prediction = await predictFailure(metrics);
   return {
     ...profile,
+    baseline: metrics,
     ...metrics,
     probability: prediction.probability,
     healthScore: prediction.healthScore,
@@ -319,11 +335,14 @@ async function createServerProfile(profile) {
 async function refreshServerState() {
   serverState = await Promise.all(
     serverState.map(async (server) => {
-      const nextCpu = Math.min(100, Math.max(30, server.cpu + (Math.random() - 0.45) * 24));
-      const nextRam = Math.min(100, Math.max(25, server.ram + (Math.random() - 0.45) * 18));
-      const nextDisk = Math.min(100, Math.max(30, server.disk + (Math.random() - 0.45) * 16));
-      const nextTemperature = Math.min(104, Math.max(42, server.temperature + (Math.random() - 0.45) * 12));
-      const nextErrorRate = Math.max(0.05, server.errorRate + (Math.random() - 0.4) * 0.55);
+      const baseline = server.baseline || metricsFromProfile(server);
+      const fluctuate = (current, target, variance, min, max) =>
+        Math.min(max, Math.max(min, current + (target - current) * 0.2 + (Math.random() - 0.5) * variance));
+      const nextCpu = fluctuate(server.cpu, baseline.cpu, 7, 20, 98);
+      const nextRam = fluctuate(server.ram, baseline.ram, 6, 20, 98);
+      const nextDisk = fluctuate(server.disk, baseline.disk, 5, 20, 98);
+      const nextTemperature = fluctuate(server.temperature, baseline.temperature, 4, 38, 92);
+      const nextErrorRate = fluctuate(server.errorRate, baseline.errorRate, 0.18, 0.03, 2.5);
       const nextMetrics = {
         cpu: Number(nextCpu.toFixed(1)),
         ram: Number(nextRam.toFixed(1)),
@@ -364,12 +383,12 @@ async function refreshServerState() {
       server: server.name,
       message: server.dangerLabel,
       detail: server.recommendation,
-      level: server.probability > 92 ? 'critical' : 'urgent',
+      level: server.probability > 92 ? 'critical' : server.probability > 78 ? 'urgent' : 'watch',
       probability: server.probability,
       acknowledged: false
     }));
 
-  reports = serverState.map((server) => ({
+  reports = serverState.filter((server) => server.probability > 45).map((server) => ({
     id: server.id,
     server: server.name,
     probability: server.probability,

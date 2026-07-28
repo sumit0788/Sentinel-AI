@@ -72,10 +72,21 @@ export function logout() {
   });
 }
 
+async function startOAuthLogin(provider) {
+  try {
+    const response = await fetch(`${API_ORIGIN}/health`, { credentials: 'include' });
+    if (!response.ok) throw new Error();
+  } catch (_error) {
+    throw new Error('The sign-in service is not running. Start the project with "npm run dev" and try again.');
+  }
+
+  window.location.assign(`${AUTH_URL}/${provider}`);
+}
+
 export function googleLogin() {
-  window.location.href = `${AUTH_URL}/google`;
+  return startOAuthLogin('google');
 }
 
 export function githubLogin() {
-  window.location.href = `${AUTH_URL}/github`;
+  return startOAuthLogin('github');
 }

@@ -279,6 +279,38 @@ export default function Dashboard() {
     };
   }, [servers]);
 
+  const activeThreat = useMemo(() => {
+    if (!activeServer) return 0;
+    return Math.round(
+      Math.min(100, (Number(activeServer.cpu || 0) * 0.24 + Number(activeServer.ram || 0) * 0.18 + Number(activeServer.disk || 0) * 0.2 + Number(activeServer.temperature || 0) * 0.14 + Number(activeServer.probability || 0) * 0.24) / 2.2)
+    );
+  }, [activeServer]);
+
+  const commandFeed = useMemo(
+    () => [
+      { label: 'Adaptive shield deployed', time: '00:02', level: 'active' },
+      { label: 'Model drift detected', time: '00:08', level: 'warning' },
+      { label: 'Fleet sync completed', time: '00:12', level: 'calm' },
+      { label: 'Threat vector locked', time: '00:19', level: 'alert' }
+    ],
+    []
+  );
+
+  const threatPulseData = useMemo(
+    () => (
+      activeServer
+        ? [
+            { name: 'T-4', value: Math.max(10, activeServer.cpu - 8) },
+            { name: 'T-3', value: Math.max(12, activeServer.ram - 6) },
+            { name: 'T-2', value: Math.max(15, activeServer.disk - 10) },
+            { name: 'T-1', value: activeServer.temperature },
+            { name: 'Now', value: activeThreat }
+          ]
+        : []
+    ),
+    [activeServer, activeThreat]
+  );
+
   const fleetChartData = useMemo(
     () =>
       servers.map((server) => ({
@@ -406,6 +438,96 @@ export default function Dashboard() {
           </button>
         </div>
       </header>
+
+      <section className="command-center-grid">
+        <article className="surface command-summary">
+          <div className="section-title">
+            <div>
+              <p className="eyebrow">Command center</p>
+              <h2>Threat pulse & AI dispatch</h2>
+            </div>
+            <span className={`pill ${activeThreat > 75 ? 'critical' : activeThreat > 50 ? 'warning' : 'healthy'}`}>
+              {activeThreat}% pulse
+            </span>
+          </div>
+          <div className="command-grid">
+            <div className="pulse-widget">
+              <div className="pulse-score">{activeThreat}%</div>
+              <p className="muted">Active threat heat mapped from live telemetry.</p>
+              <div className="metric-strip">
+                <div>
+                  <span>CPU load</span>
+                  <strong>{activeServer?.cpu ?? '--'}%</strong>
+                </div>
+                <div>
+                  <span>RAM load</span>
+                  <strong>{activeServer?.ram ?? '--'}%</strong>
+                </div>
+                <div>
+                  <span>Network strain</span>
+                  <strong>{activeServer?.latency ?? '--'}ms</strong>
+                </div>
+              </div>
+            </div>
+            <div className="pulse-chart">
+              <ResponsiveContainer width="100%" height={240}>
+                <LineChart data={threatPulseData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                  <XAxis dataKey="name" axisLine={false} tickLine={false} />
+                  <YAxis axisLine={false} tickLine={false} width={28} />
+                  <Tooltip contentStyle={{ background: '#0f172a', border: '1px solid rgba(148,163,184,0.16)', borderRadius: 12, color: '#f8fafc' }} itemStyle={{ color: '#f8fafc' }} labelStyle={{ color: '#94a3b8' }} />
+                  <Line type="monotone" dataKey="value" stroke="#8b5cf6" strokeWidth={3} dot={false} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+          <div className="command-feed">
+            {commandFeed.map((item) => (
+              <div key={item.time} className={`command-event ${item.level}`}>
+                <span>{item.time}</span>
+                <div>
+                  <strong>{item.label}</strong>
+                  <p className="muted">{item.level === 'alert' ? 'Immediate attention required' : item.level === 'warning' ? 'Monitoring intensively' : item.level === 'calm' ? 'Stable flow' : 'Active deployment'}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </article>
+        <article className="surface command-insight">
+          <div className="section-title">
+            <div>
+              <p className="eyebrow">Insight deck</p>
+              <h2>AI threat intelligence</h2>
+            </div>
+            <span className="pill healthy">Fleet status</span>
+          </div>
+          <div className="insight-grid compact">
+            <div className="mini-feature">
+              <span>Top risk</span>
+              <strong>{fleetAnalytics.highestRisk?.name || 'Awaiting signal'}</strong>
+              <p>{fleetAnalytics.highestRisk ? `${fleetAnalytics.highestRisk.probability}% risk` : 'Live telemetry pending.'}</p>
+            </div>
+            <div className="mini-feature">
+              <span>Thermal high</span>
+              <strong>{fleetAnalytics.hottestServer?.temperature ?? '--'}°C</strong>
+              <p>{fleetAnalytics.hottestServer?.name || 'Awaiting signal'}</p>
+            </div>
+          </div>
+          <div className="forecast-panel">
+            <p className="muted">Projected threat impact from active model drift and compute load.</p>
+            <div className="forecast-bars">
+              <div>
+                <span>Threat pulse</span>
+                <strong>{activeThreat}%</strong>
+              </div>
+              <div>
+                <span>Fleet health</span>
+                <strong>{activeServer?.healthScore ?? '--'}%</strong>
+              </div>
+            </div>
+          </div>
+        </article>
+      </section>
 
       <section className="overview-grid">
         <article className="metric-card healthy">
@@ -671,12 +793,12 @@ export default function Dashboard() {
                     <h3>Resource history</h3>
                     <ResponsiveContainer width="100%" height={240}>
                       <LineChart data={historyData} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                        <XAxis dataKey="name" />
-                        <YAxis />
-                        <Tooltip />
-                        <Legend />
-                        <Line type="monotone" dataKey="cpu" stroke="#2563eb" strokeWidth={2} dot={false} />
+                        <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                        <XAxis dataKey="name" tick={{ fill: '#94a3b8' }} axisLine={false} tickLine={false} />
+                        <YAxis tick={{ fill: '#94a3b8' }} axisLine={false} tickLine={false} />
+                        <Tooltip contentStyle={{ background: '#0f172a', border: '1px solid rgba(148,163,184,0.16)', borderRadius: 12, color: '#f8fafc' }} itemStyle={{ color: '#f8fafc' }} labelStyle={{ color: '#94a3b8' }} />
+                        <Legend wrapperStyle={{ color: '#f8fafc' }} />
+                        <Line type="monotone" dataKey="cpu" stroke="#5b9dfc" strokeWidth={2} dot={false} />
                         <Line type="monotone" dataKey="ram" stroke="#0f766e" strokeWidth={2} dot={false} />
                         <Line type="monotone" dataKey="temperature" stroke="#f97316" strokeWidth={2} dot={false} />
                       </LineChart>
@@ -687,12 +809,12 @@ export default function Dashboard() {
                     <h3>Network and errors</h3>
                     <ResponsiveContainer width="100%" height={240}>
                       <LineChart data={historyData} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
-                        <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                        <XAxis dataKey="name" />
-                        <YAxis />
-                        <Tooltip />
-                        <Legend />
-                        <Line type="monotone" dataKey="errorRate" stroke="#dc2626" strokeWidth={2} dot={false} />
+                        <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+                        <XAxis dataKey="name" tick={{ fill: '#94a3b8' }} axisLine={false} tickLine={false} />
+                        <YAxis tick={{ fill: '#94a3b8' }} axisLine={false} tickLine={false} />
+                        <Tooltip contentStyle={{ background: '#0f172a', border: '1px solid rgba(148,163,184,0.16)', borderRadius: 12, color: '#f8fafc' }} itemStyle={{ color: '#f8fafc' }} labelStyle={{ color: '#94a3b8' }} />
+                        <Legend wrapperStyle={{ color: '#f8fafc' }} />
+                        <Line type="monotone" dataKey="errorRate" stroke="#f97316" strokeWidth={2} dot={false} />
                         <Line type="monotone" dataKey="network" stroke="#7c3aed" strokeWidth={2} dot={false} />
                       </LineChart>
                     </ResponsiveContainer>
@@ -759,12 +881,12 @@ export default function Dashboard() {
           </div>
           <ResponsiveContainer width="100%" height={260}>
             <BarChart data={fleetChartData} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-              <XAxis dataKey="name" />
-              <YAxis />
-              <Tooltip />
-              <Legend />
-              <Bar dataKey="risk" fill="#dc2626" radius={[4, 4, 0, 0]} />
+              <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+              <XAxis dataKey="name" tick={{ fill: '#94a3b8' }} axisLine={false} tickLine={false} />
+              <YAxis tick={{ fill: '#94a3b8' }} axisLine={false} tickLine={false} />
+              <Tooltip contentStyle={{ background: '#0f172a', border: '1px solid rgba(148,163,184,0.16)', borderRadius: 12, color: '#f8fafc' }} itemStyle={{ color: '#f8fafc' }} labelStyle={{ color: '#94a3b8' }} />
+              <Legend wrapperStyle={{ color: '#f8fafc' }} />
+              <Bar dataKey="risk" fill="#60a5fa" radius={[4, 4, 0, 0]} />
               <Bar dataKey="health" fill="#0f766e" radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
@@ -777,12 +899,12 @@ export default function Dashboard() {
           </div>
           <ResponsiveContainer width="100%" height={260}>
             <AreaChart data={fleetChartData} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-              <XAxis dataKey="name" />
-              <YAxis />
-              <Tooltip />
-              <Legend />
-              <Area type="monotone" dataKey="cpu" stroke="#2563eb" fill="#bfdbfe" />
+              <CartesianGrid strokeDasharray="3 3" stroke="#334155" />
+              <XAxis dataKey="name" tick={{ fill: '#94a3b8' }} axisLine={false} tickLine={false} />
+              <YAxis tick={{ fill: '#94a3b8' }} axisLine={false} tickLine={false} />
+              <Tooltip contentStyle={{ background: '#0f172a', border: '1px solid rgba(148,163,184,0.16)', borderRadius: 12, color: '#f8fafc' }} itemStyle={{ color: '#f8fafc' }} labelStyle={{ color: '#94a3b8' }} />
+              <Legend wrapperStyle={{ color: '#f8fafc' }} />
+              <Area type="monotone" dataKey="cpu" stroke="#60a5fa" fill="#2563eb" />
               <Area type="monotone" dataKey="ram" stroke="#0f766e" fill="#99f6e4" />
               <Area type="monotone" dataKey="disk" stroke="#f97316" fill="#fed7aa" />
             </AreaChart>

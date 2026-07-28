@@ -99,43 +99,32 @@ export async function authenticateCredentialUser({ email, password }) {
   if (errors.length) {
     return { success: false, status: 400, message: errors[0] };
   }
-const user = await findUserByEmail(normalizedEmail);
 
-if (!user) {
-  const passwordHash = hashPassword(password);
+  const user = await findUserByEmail(normalizedEmail);
+  if (!user || !user.password) {
+    return {
+      success: false,
+      status: 401,
+      message: 'Invalid email or password.'
+    };
+  }
 
-  const createdUser = await createCredentialUser(
-    normalizedEmail.split('@')[0],
-    normalizedEmail,
-    passwordHash,
-    'operator'
-  );
+  if (!verifyPassword(password, user.password)) {
+    return {
+      success: false,
+      status: 401,
+      message: 'Invalid email or password.'
+    };
+  }
 
-  return { success: true, user: publicUser(createdUser) };
+  if (!String(user.password).startsWith(`${PASSWORD_ALGORITHM}$`)) {
+    const passwordHash = hashPassword(password);
+    await updateUserPassword(user.id, passwordHash);
+  }
+
+  return { success: true, user: publicUser(user) };
 }
 
-if (!user.password) {
-  const passwordHash = hashPassword(password);
-
-  const updatedUser = await updateUserPassword(user.id, passwordHash);
-
-  return { success: true, user: publicUser(updatedUser) };
-}
-
-if (!verifyPassword(password, user.password)) {
-  return {
-    success: false,
-    status: 401,
-    message: 'Invalid email or password.'
-  };
-}
-
-if (!String(user.password).startsWith(`${PASSWORD_ALGORITHM}$`)) {
-  const passwordHash = hashPassword(password);
-  await updateUserPassword(user.id, passwordHash);
-}
-
-return { success: true, user: publicUser(user) };
 export async function findOrCreateGoogleUser({ googleId, name, email, picture, isVerified }) {
   const userByGoogleId = await findUserByGoogleId(googleId);
   if (userByGoogleId) {
