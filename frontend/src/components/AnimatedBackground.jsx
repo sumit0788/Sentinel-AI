@@ -1,304 +1,335 @@
-import { useCallback, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { motion } from 'framer-motion';
-import Particles from '@tsparticles/react';
-import { loadFull } from 'tsparticles';
+
+const cyan = '#67e8f9';
+const blue = '#60a5fa';
+const violet = '#a78bfa';
+
+const seeded = (index, salt = 1) => {
+  const value = Math.sin(index * 127.1 + salt * 311.7) * 43758.5453;
+  return value - Math.floor(value);
+};
+
+const circuitPaths = [
+  'M49 40 H38 L35 37 H24 L20 33 H10',
+  'M51 40 H62 L66 36 H75 L79 32 H91',
+  'M48 46 H35 L31 42 H18',
+  'M52 46 H65 L70 42 H84',
+  'M47 54 H34 L29 58 H15',
+  'M53 54 H66 L71 58 H86',
+  'M49 61 H37 L33 66 H22 L18 70 H8',
+  'M51 61 H63 L67 66 H78 L82 70 H92',
+  'M42 38 V27 L38 23 H30',
+  'M58 38 V27 L62 23 H70',
+  'M42 62 V74 L37 79 H29',
+  'M58 62 V74 L63 79 H71',
+  'M45 34 V18',
+  'M55 34 V18',
+  'M45 66 V84',
+  'M55 66 V84'
+].map((d, index) => ({
+  id: `processor-path-${index}`,
+  d,
+  duration: 5.8 + seeded(index, 3) * 5.8,
+  delay: -seeded(index, 4) * 7,
+  color: index % 3 === 0 ? cyan : index % 3 === 1 ? blue : violet
+}));
+
+const makeParticle = (index) => {
+  const towardCenter = seeded(index, 10) > 0.64;
+  const x = towardCenter ? 24 + seeded(index, 11) * 52 : seeded(index, 12) * 100;
+  const y = towardCenter ? 25 + seeded(index, 13) * 50 : seeded(index, 14) * 100;
+
+  return {
+    id: index,
+    x,
+    y,
+    size: 0.55 + seeded(index, 15) * 1.9,
+    opacity: 0.08 + seeded(index, 16) * 0.36,
+    driftX: Math.round((seeded(index, 17) - 0.5) * 90),
+    driftY: Math.round((seeded(index, 18) - 0.5) * 110),
+    duration: 24 + seeded(index, 19) * 44,
+    delay: -seeded(index, 20) * 40,
+    color: seeded(index, 21) > 0.72 ? violet : seeded(index, 22) > 0.45 ? cyan : '#dff7ff'
+  };
+};
+
+const makePixel = (index) => {
+  const side = index % 2 === 0 ? -1 : 1;
+  const band = Math.floor(index / 2) % 6;
+
+  return {
+    id: index,
+    x: 50 + side * (15 + seeded(index, 30) * 26),
+    y: 32 + band * 6 + seeded(index, 31) * 4,
+    size: seeded(index, 32) > 0.82 ? 3 : 2,
+    driftX: side * (10 + seeded(index, 33) * 34),
+    driftY: Math.round((seeded(index, 34) - 0.5) * 26),
+    delay: -seeded(index, 35) * 14,
+    duration: 8 + seeded(index, 36) * 12,
+    opacity: 0.14 + seeded(index, 37) * 0.5
+  };
+};
+
+const makeStar = (index) => ({
+  id: index,
+  x: seeded(index, 40) * 100,
+  y: seeded(index, 41) * 100,
+  size: seeded(index, 42) > 0.9 ? 2 : 1,
+  opacity: 0.07 + seeded(index, 43) * 0.22,
+  delay: -seeded(index, 44) * 10,
+  duration: 9 + seeded(index, 45) * 14
+});
+
+const makeGridGlint = (index) => ({
+  id: index,
+  x: `${14 + seeded(index, 50) * 72}%`,
+  y: `${12 + seeded(index, 51) * 76}%`,
+  delay: `${-seeded(index, 52) * 18}s`,
+  duration: `${8 + seeded(index, 53) * 10}s`
+});
+
+const makeAurora = (index) => ({
+  id: index,
+  left: `${8 + seeded(index, 60) * 58}%`,
+  top: `${-24 + seeded(index, 61) * 76}%`,
+  width: `${34 + seeded(index, 62) * 28}rem`,
+  height: `${26 + seeded(index, 63) * 24}rem`,
+  color: index % 3 === 0 ? 'rgba(34,211,238,0.14)' : index % 3 === 1 ? 'rgba(59,130,246,0.12)' : 'rgba(139,92,246,0.12)',
+  delay: -seeded(index, 64) * 20,
+  duration: 38 + seeded(index, 65) * 32
+});
 
 export default function AnimatedBackground() {
-  const particlesInit = useCallback(async (engine) => {
-    await loadFull(engine);
+  const rootRef = useRef(null);
+
+  const stars = useMemo(() => Array.from({ length: 72 }, (_, index) => makeStar(index)), []);
+  const particles = useMemo(() => Array.from({ length: 180 }, (_, index) => makeParticle(index)), []);
+  const pixels = useMemo(() => Array.from({ length: 150 }, (_, index) => makePixel(index)), []);
+  const gridGlints = useMemo(() => Array.from({ length: 36 }, (_, index) => makeGridGlint(index)), []);
+  const auroras = useMemo(() => Array.from({ length: 5 }, (_, index) => makeAurora(index)), []);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return undefined;
+
+    const pointer = { x: 0.5, y: 0.5 };
+    const smooth = { x: 0.5, y: 0.5 };
+    let frame = 0;
+
+    const updatePointer = (event) => {
+      pointer.x = event.clientX / window.innerWidth;
+      pointer.y = event.clientY / window.innerHeight;
+    };
+
+    const animate = () => {
+      smooth.x += (pointer.x - smooth.x) * 0.06;
+      smooth.y += (pointer.y - smooth.y) * 0.06;
+
+      root.style.setProperty('--mouse-x', `${smooth.x * 100}%`);
+      root.style.setProperty('--mouse-y', `${smooth.y * 100}%`);
+      root.style.setProperty('--stars-x', `${(0.5 - smooth.x) * 4}px`);
+      root.style.setProperty('--stars-y', `${(0.5 - smooth.y) * 3}px`);
+      root.style.setProperty('--grid-x', `${(0.5 - smooth.x) * 7}px`);
+      root.style.setProperty('--grid-y', `${(0.5 - smooth.y) * 5}px`);
+      root.style.setProperty('--particles-x', `${(smooth.x - 0.5) * 11}px`);
+      root.style.setProperty('--particles-y', `${(smooth.y - 0.5) * 8}px`);
+      root.style.setProperty('--aurora-x', `${(0.5 - smooth.x) * 12}px`);
+      root.style.setProperty('--aurora-y', `${(0.5 - smooth.y) * 8}px`);
+      root.style.setProperty('--circuit-x', `${(smooth.x - 0.5) * 17}px`);
+      root.style.setProperty('--circuit-y', `${(smooth.y - 0.5) * 11}px`);
+      root.style.setProperty('--fog-x', `${(0.5 - smooth.x) * 8}px`);
+      root.style.setProperty('--fog-y', `${(0.5 - smooth.y) * 5}px`);
+
+      frame = window.requestAnimationFrame(animate);
+    };
+
+    window.addEventListener('pointermove', updatePointer, { passive: true });
+    frame = window.requestAnimationFrame(animate);
+
+    return () => {
+      window.removeEventListener('pointermove', updatePointer);
+      window.cancelAnimationFrame(frame);
+    };
   }, []);
 
-  const particlesOptions = useMemo(
-    () => ({
-      fullScreen: { enable: false },
-      detectRetina: true,
-      fpsLimit: 60,
-      background: { color: { value: 'transparent' } },
-      particles: {
-        number: { value: 110, density: { enable: true, area: 900 } },
-        color: { value: ['#22d3ee', '#38bdf8', '#8b5cf6', '#f472b6', '#fde68a'] },
-        shape: { type: 'circle' },
-        opacity: { value: 0.55, random: { enable: true, minimumValue: 0.22 } },
-        size: { value: { min: 1, max: 3 }, random: true },
-        move: {
-          enable: true,
-          speed: 1.4,
-          direction: 'none',
-          random: true,
-          straight: false,
-          outModes: { default: 'out' },
-          attract: { enable: false }
-        },
-        links: {
-          enable: true,
-          distance: 90,
-          color: '#67e8f9',
-          opacity: 0.15,
-          width: 1
-        }
-      },
-      interactivity: {
-        detectsOn: 'canvas',
-        events: {
-          onHover: { enable: true, mode: 'grab' },
-          onClick: { enable: true, mode: 'repulse' },
-          resize: true
-        },
-        modes: {
-          grab: { distance: 180, links: { opacity: 0.45 } },
-          repulse: { distance: 170, duration: 0.4 }
-        }
-      }
-    }),
-    []
-  );
-
-  const blobs = useMemo(
-    () => [
-      { id: 1, left: '8%', top: '14%', size: '28rem', color: 'from-cyan-400/35 via-sky-500/15 to-transparent' },
-      { id: 2, left: '72%', top: '16%', size: '24rem', color: 'from-fuchsia-500/30 via-violet-500/12 to-transparent' },
-      { id: 3, left: '18%', top: '68%', size: '20rem', color: 'from-indigo-500/28 via-sky-400/8 to-transparent' },
-      { id: 4, left: '64%', top: '72%', size: '22rem', color: 'from-emerald-400/24 via-cyan-400/8 to-transparent' }
-    ],
-    []
-  );
-
-  const waves = useMemo(
-    () => [
-      { id: 1, left: '-10%', top: '10%', rotate: '12deg', width: '120%', height: '55%' },
-      { id: 2, left: '-8%', top: '28%', rotate: '-14deg', width: '115%', height: '40%' },
-      { id: 3, left: '-12%', top: '48%', rotate: '8deg', width: '125%', height: '35%' }
-    ],
-    []
-  );
-
-  const hexagons = useMemo(
-    () => [
-      { id: 1, left: '12%', top: '22%', size: '4.5rem', delay: 0 },
-      { id: 2, left: '82%', top: '24%', size: '3.7rem', delay: 0.8 },
-      { id: 3, left: '26%', top: '76%', size: '3.2rem', delay: 1.3 },
-      { id: 4, left: '74%', top: '70%', size: '4rem', delay: 2.1 }
-    ],
-    []
-  );
-
-  const streams = useMemo(
-    () => [
-      { id: 1, from: { x: '16%', y: '25%' }, to: { x: '58%', y: '38%' }, color: 'rgba(34,211,238,0.85)' },
-      { id: 2, from: { x: '80%', y: '18%' }, to: { x: '44%', y: '62%' }, color: 'rgba(167,139,250,0.8)' },
-      { id: 3, from: { x: '22%', y: '78%' }, to: { x: '74%', y: '48%' }, color: 'rgba(96,165,250,0.8)' }
-    ],
-    []
-  );
-
-  const sparkles = useMemo(
-    () => Array.from({ length: 40 }, (_, index) => ({
-      id: index,
-      left: `${Math.random() * 100}%`,
-      top: `${Math.random() * 100}%`,
-      size: `${0.4 + Math.random() * 1.8}px`,
-      duration: `${1.8 + Math.random() * 2.8}s`,
-      delay: `${Math.random() * 2.4}s`
-    })),
-    []
-  );
-
-  const driftingParticles = useMemo(
-    () => Array.from({ length: 28 }, (_, index) => ({
-      id: index,
-      left: `${(index * 37) % 100}%`,
-      top: `${(index * 61) % 100}%`,
-      size: `${2 + (index % 4)}px`,
-      duration: 8 + (index % 7) * 1.5,
-      delay: -(index % 6)
-    })),
-    []
-  );
-
-  const globeDots = useMemo(
-    () => Array.from({ length: 36 }, (_, index) => {
-      const angle = (index / 36) * Math.PI * 2;
-      const radiusX = 42 + (index % 6) * 4;
-      const radiusY = 30 + (index % 4) * 3;
-      return {
-        x: Math.cos(angle) * radiusX,
-        y: Math.sin(angle) * radiusY * 0.78,
-        size: 1.6 + (index % 4) * 0.5,
-        delay: index * 0.03
-      };
-    }),
-    []
-  );
-
-  const holoRings = useMemo(() => [1, 2, 3, 4], []);
-
-  const scanLines = useMemo(
-    () => Array.from({ length: 4 }, (_, index) => ({
-      id: index,
-      left: `${12 + index * 18}%`,
-      duration: 7 + index * 1.3,
-      delay: index * 0.9
-    })),
-    []
-  );
-
   return (
-    <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[radial-gradient(circle_at_top_left,_rgba(34,211,238,0.09),_transparent_20%),radial-gradient(circle_at_bottom_right,_rgba(167,139,250,0.12),_transparent_20%)]">
-      <motion.div
-        className="absolute inset-0"
-        animate={{ opacity: [0.8, 1, 0.8] }}
-        transition={{ duration: 14, repeat: Infinity, ease: 'easeInOut' }}
-      />
+    <div ref={rootRef} className="ai-command-background processor-background pointer-events-none fixed inset-0 z-0 overflow-hidden">
+      <div className="absolute inset-0 bg-[#02050d]" />
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_48%,rgba(8,145,178,0.2),transparent_22%),radial-gradient(circle_at_18%_18%,rgba(14,165,233,0.11),transparent_28%),radial-gradient(circle_at_82%_20%,rgba(99,102,241,0.12),transparent_28%),linear-gradient(135deg,#02040a_0%,#06101f_42%,#02040b_100%)]" />
 
-      <div className="absolute inset-0">
-        <Particles id="animated-background" init={particlesInit} options={particlesOptions} />
-      </div>
-
-      {scanLines.map((line) => (
-        <motion.div
-          key={`scan-${line.id}`}
-          className="absolute h-[1px] w-[30%] bg-cyan-300/15 blur-sm"
-          style={{ left: line.left, top: '8%' }}
-          animate={{ x: ['-30%', '130%'] }}
-          transition={{ duration: line.duration, repeat: Infinity, ease: 'linear', delay: line.delay }}
-        />
-      ))}
-
-      {driftingParticles.map((particle) => (
-        <motion.span
-          key={`drift-${particle.id}`}
-          className="absolute rounded-full bg-cyan-200/80 shadow-[0_0_14px_rgba(34,211,238,0.85)]"
-          style={{ left: particle.left, top: particle.top, width: particle.size, height: particle.size }}
-          animate={{ x: [0, 70, -35, 0], y: [0, -90, -160, -240], opacity: [0, 0.85, 0.5, 0], scale: [0.7, 1.2, 0.9, 0.6] }}
-          transition={{ duration: particle.duration, delay: particle.delay, repeat: Infinity, ease: 'linear' }}
-        />
-      ))}
-
-      <motion.div
-        className="absolute inset-0"
-        animate={{ rotate: 360 }}
-        transition={{ duration: 120, repeat: Infinity, ease: 'linear' }}
-      >
-        <div className="absolute inset-[-10%] rounded-full border border-cyan-300/10" />
-        <div className="absolute inset-[8%] rounded-full border border-fuchsia-400/10" />
-        <div className="absolute inset-[16%] rounded-full border border-sky-400/10" />
-      </motion.div>
-
-      {blobs.map((blob) => (
-        <motion.div
-          key={blob.id}
-          className={`absolute ${blob.size} rounded-full bg-gradient-to-br ${blob.color} blur-3xl`}
-          style={{ left: blob.left, top: blob.top }}
-          animate={{ x: [0, 24, -16, 0], y: [0, -16, 12, 0], scale: [1, 1.04, 0.97, 1], opacity: [0.7, 0.95, 0.7] }}
-          transition={{ duration: 16 + blob.id, repeat: Infinity, ease: 'easeInOut' }}
-        />
-      ))}
-
-      <div className="absolute inset-0 overflow-hidden">
-        {waves.map((wave) => (
-          <motion.div
-            key={wave.id}
-            className="absolute rounded-full border border-cyan-300/20 bg-gradient-to-r from-cyan-400/10 via-sky-500/5 to-transparent blur-2xl"
-            style={{ left: wave.left, top: wave.top, width: wave.width, height: wave.height, rotate: wave.rotate }}
-            animate={{ x: [0, 24, -10, 0], y: [0, -12, 12, 0], opacity: [0.3, 0.62, 0.3] }}
-            transition={{ duration: 20 + wave.id * 3, repeat: Infinity, ease: 'easeInOut' }}
+      <div className="depth-layer processor-stars absolute inset-0">
+        {stars.map((star) => (
+          <span
+            key={star.id}
+            className="processor-star"
+            style={{
+              left: `${star.x}%`,
+              top: `${star.y}%`,
+              width: `${star.size}px`,
+              height: `${star.size}px`,
+              opacity: star.opacity,
+              animationDelay: `${star.delay}s`,
+              animationDuration: `${star.duration}s`
+            }}
           />
         ))}
       </div>
 
-      <motion.div
-        className="absolute inset-0"
-        animate={{ rotateX: [16, 22, 16], rotateZ: [0, -2, 0], scale: [1, 1.02, 1] }}
-        transition={{ duration: 24, repeat: Infinity, ease: 'easeInOut' }}
-      >
-        <div
-          className="absolute inset-[-20%] opacity-35"
-          style={{
-            backgroundImage: 'linear-gradient(rgba(125,211,252,0.16) 1px, transparent 1px), linear-gradient(90deg, rgba(125,211,252,0.14) 1px, transparent 1px)',
-            backgroundSize: '140px 140px',
-            transform: 'perspective(900px) rotateX(60deg) translateY(30%) scale(1.2)',
-            transformOrigin: 'top center'
-          }}
-        />
-      </motion.div>
-
-      <div className="absolute left-1/2 top-1/2 h-[30rem] w-[30rem] -translate-x-1/2 -translate-y-1/2">
-        {holoRings.map((ring, index) => (
-          <motion.div
-            key={`holo-${ring}`}
-            className="absolute inset-0 rounded-full border border-cyan-300/15"
-            style={{ transform: `scale(${1 - index * 0.08})` }}
-            animate={{ rotate: ring % 2 === 0 ? 360 : -360, opacity: [0.25, 0.6, 0.25] }}
-            transition={{ duration: 24 + index * 8, repeat: Infinity, ease: 'linear' }}
-          />
-        ))}
-        <motion.div
-          className="absolute left-1/2 top-1/2 h-20 w-20 -translate-x-1/2 -translate-y-1/2 rounded-full bg-gradient-to-br from-cyan-300/70 via-sky-300/40 to-transparent shadow-[0_0_60px_rgba(34,211,238,0.45)]"
-          animate={{ scale: [0.92, 1.12, 0.92], opacity: [0.75, 1, 0.75] }}
-          transition={{ duration: 3.6, repeat: Infinity, ease: 'easeInOut' }}
-        />
-        {globeDots.map((dot, index) => (
-          <motion.div
-            key={`${dot.x}-${dot.y}`}
-            className="absolute h-1.5 w-1.5 rounded-full bg-cyan-200/80 shadow-[0_0_10px_rgba(34,211,238,0.8)]"
-            style={{ left: `calc(50% + ${dot.x}px)`, top: `calc(50% + ${dot.y}px)`, width: `${dot.size}px`, height: `${dot.size}px` }}
-            animate={{ scale: [1, 1.4, 1], opacity: [0.65, 1, 0.65] }}
-            transition={{ duration: 3.2 + (index % 5), repeat: Infinity, ease: 'easeInOut', delay: dot.delay }}
+      <div className="depth-layer processor-grid-layer absolute inset-0">
+        <div className="processor-blueprint-grid absolute inset-[-10%]" />
+        {gridGlints.map((glint) => (
+          <span
+            key={glint.id}
+            className="processor-grid-glint"
+            style={{ left: glint.x, top: glint.y, animationDelay: glint.delay, animationDuration: glint.duration }}
           />
         ))}
       </div>
 
-      <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
-        {streams.map((stream) => (
-          <line
-            key={stream.id}
-            x1={stream.from.x}
-            y1={stream.from.y}
-            x2={stream.to.x}
-            y2={stream.to.y}
-            stroke={stream.color}
-            strokeWidth="0.25"
-            strokeDasharray="1.5 1.2"
-            opacity="0.55"
+      <div className="depth-layer processor-aurora-layer absolute inset-0 mix-blend-screen">
+        {auroras.map((aurora) => (
+          <motion.div
+            key={aurora.id}
+            className="processor-aurora absolute rounded-full"
+            style={{
+              left: aurora.left,
+              top: aurora.top,
+              width: aurora.width,
+              height: aurora.height,
+              background: `radial-gradient(circle at 46% 46%, ${aurora.color}, transparent 66%)`
+            }}
+            animate={{
+              x: ['-5%', '6%', '-3%', '4%', '-5%'],
+              y: ['2%', '-4%', '5%', '-2%', '2%'],
+              rotate: ['-8deg', '8deg', '18deg', '-5deg', '-8deg'],
+              scale: [1, 1.12, 0.96, 1.08, 1],
+              opacity: [0.34, 0.62, 0.42, 0.54, 0.34]
+            }}
+            transition={{ duration: aurora.duration, repeat: Infinity, ease: 'easeInOut', delay: aurora.delay }}
           />
         ))}
-      </svg>
+      </div>
 
-      {streams.map((stream) => (
+      <div className="processor-core absolute left-1/2 top-1/2 h-[34rem] w-[42rem] -translate-x-1/2 -translate-y-1/2" />
+      <div className="processor-glass-reflection absolute left-1/2 top-1/2 h-[36rem] w-[46rem] -translate-x-1/2 -translate-y-1/2" />
+
+      <div className="depth-layer processor-circuit-layer absolute inset-0">
+        <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
+          <defs>
+            <filter id="processorGlow" x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="0.45" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+          </defs>
+
+          {circuitPaths.map((path) => (
+            <g key={path.id}>
+              <path id={path.id} d={path.d} className="processor-circuit-path processor-circuit-path-base" />
+              <path
+                d={path.d}
+                className="processor-circuit-path processor-circuit-path-live"
+                style={{ '--circuit-delay': `${path.delay}s`, '--circuit-duration': `${path.duration + 4}s`, stroke: path.color }}
+              />
+              <circle r="0.42" fill={path.color} className="processor-energy-packet">
+                <animateMotion dur={`${path.duration}s`} begin={`${path.delay}s`} repeatCount="indefinite" rotate="auto">
+                  <mpath href={`#${path.id}`} />
+                </animateMotion>
+              </circle>
+            </g>
+          ))}
+
+          {[
+            [10, 33],
+            [91, 32],
+            [18, 42],
+            [84, 42],
+            [15, 58],
+            [86, 58],
+            [8, 70],
+            [92, 70],
+            [30, 23],
+            [70, 23],
+            [29, 79],
+            [71, 79],
+            [45, 18],
+            [55, 18],
+            [45, 84],
+            [55, 84]
+          ].map(([x, y], index) => (
+            <circle key={`${x}-${y}`} cx={x} cy={y} r={index % 4 === 0 ? 0.72 : 0.52} className="processor-terminal" />
+          ))}
+        </svg>
+      </div>
+
+      <div className="depth-layer processor-particle-layer absolute inset-0">
+        {particles.map((particle) => (
+          <span
+            key={particle.id}
+            className="processor-particle"
+            style={{
+              left: `${particle.x}%`,
+              top: `${particle.y}%`,
+              width: `${particle.size}px`,
+              height: `${particle.size}px`,
+              backgroundColor: particle.color,
+              boxShadow: `0 0 ${8 + particle.size * 4}px ${particle.color}`,
+              '--particle-min': particle.opacity * 0.38,
+              '--particle-max': Math.min(0.72, particle.opacity * 1.4),
+              '--drift-x': `${particle.driftX}px`,
+              '--drift-y': `${particle.driftY}px`,
+              '--drift-x-soft': `${particle.driftX * 0.62}px`,
+              '--drift-y-soft': `${particle.driftY * -0.36}px`,
+              animationDelay: `${particle.delay}s`,
+              animationDuration: `${particle.duration}s`
+            }}
+          />
+        ))}
+      </div>
+
+      <div className="depth-layer processor-pixel-layer absolute inset-0">
+        {pixels.map((pixel) => (
+          <span
+            key={pixel.id}
+            className="processor-pixel"
+            style={{
+              left: `${pixel.x}%`,
+              top: `${pixel.y}%`,
+              width: `${pixel.size}px`,
+              height: `${pixel.size}px`,
+              '--pixel-opacity': pixel.opacity,
+              '--pixel-mid': pixel.opacity * 0.72,
+              '--pixel-x': `${pixel.driftX}px`,
+              '--pixel-y': `${pixel.driftY}px`,
+              '--pixel-out-x': `${pixel.driftX * -0.42}px`,
+              '--pixel-out-y': `${pixel.driftY * 0.5}px`,
+              animationDelay: `${pixel.delay}s`,
+              animationDuration: `${pixel.duration}s`
+            }}
+          />
+        ))}
+      </div>
+
+      <div className="depth-layer processor-fog-layer absolute inset-0">
         <motion.div
-          key={`packet-${stream.id}`}
-          className="absolute h-1.5 w-1.5 rounded-full"
-          style={{ left: stream.from.x, top: stream.from.y, backgroundColor: stream.color, boxShadow: `0 0 10px ${stream.color}` }}
-          animate={{ left: [stream.from.x, stream.to.x, stream.from.x], top: [stream.from.y, stream.to.y, stream.from.y], opacity: [0.2, 1, 0.2] }}
-          transition={{ duration: 6 + stream.id, repeat: Infinity, ease: 'easeInOut' }}
+          className="processor-fog processor-fog-one absolute inset-x-[-18%] bottom-[-26%] h-[42rem]"
+          animate={{ x: ['-4%', '5%', '-1%', '-4%'], opacity: [0.16, 0.3, 0.2, 0.16] }}
+          transition={{ duration: 56, repeat: Infinity, ease: 'easeInOut' }}
         />
-      ))}
-
-      <motion.div
-        className="absolute inset-x-[-20%] top-[-25%] h-[35rem] w-[140%] rotate-12 bg-gradient-to-r from-transparent via-cyan-300/18 to-transparent blur-3xl"
-        animate={{ x: [-300, 300], opacity: [0, 0.25, 0] }}
-        transition={{ duration: 8, repeat: Infinity, ease: 'easeInOut' }}
-      />
-
-      {hexagons.map((hex) => (
         <motion.div
-          key={hex.id}
-          className="absolute border border-cyan-300/20 bg-cyan-400/8 backdrop-blur-xl"
-          style={{ left: hex.left, top: hex.top, width: hex.size, height: hex.size, clipPath: 'polygon(25% 6%, 75% 6%, 100% 50%, 75% 94%, 25% 94%, 0% 50%)' }}
-          animate={{ rotate: [0, 180, 360], y: [0, -10, 0], opacity: [0.5, 0.95, 0.5] }}
-          transition={{ duration: 12 + hex.id, repeat: Infinity, ease: 'easeInOut', delay: hex.delay }}
+          className="processor-fog processor-fog-two absolute inset-x-[-14%] top-[12%] h-[30rem]"
+          animate={{ x: ['4%', '-4%', '2%', '4%'], opacity: [0.08, 0.18, 0.12, 0.08] }}
+          transition={{ duration: 72, repeat: Infinity, ease: 'easeInOut' }}
         />
-      ))}
+      </div>
 
-      {sparkles.map((sparkle) => (
-        <motion.div
-          key={sparkle.id}
-          className="absolute rounded-full bg-cyan-200/80"
-          style={{ left: sparkle.left, top: sparkle.top, width: sparkle.size, height: sparkle.size, boxShadow: '0 0 10px rgba(34,211,238,0.85)' }}
-          animate={{ opacity: [0, 1, 0] }}
-          transition={{ duration: sparkle.duration, repeat: Infinity, delay: sparkle.delay, ease: 'easeInOut' }}
-        />
-      ))}
+      <div className="processor-scan-wave absolute inset-x-0 top-0 h-24" />
+      <div className="processor-mouse-spotlight absolute inset-0" />
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,transparent_0%,transparent_34%,rgba(0,0,0,0.44)_100%)]" />
+      <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(2,5,13,0.28)_0%,transparent_24%,rgba(0,0,0,0.46)_100%)]" />
     </div>
   );
 }

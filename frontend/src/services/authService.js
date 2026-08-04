@@ -41,8 +41,18 @@ async function requestJson(url, options = {}) {
   return data;
 }
 
-export function fetchCurrentUser() {
-  return requestJson(`${API_URL}/me`);
+export async function fetchCurrentUser() {
+  try {
+    const response = await requestJson(`${API_URL}/me`);
+    return response;
+  } catch (error) {
+    const message = String(error.message || '').toLowerCase();
+    if (message.includes('unauthorized') || message.includes('401') || message.includes('invalid token') || message.includes('token')) {
+      clearStoredToken();
+      return { user: null };
+    }
+    throw error;
+  }
 }
 
 export async function loginWithJwt({ email, password }) {

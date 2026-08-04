@@ -1,7 +1,13 @@
 import { AUTH_TOKEN_COOKIE, createAuthToken, getAuthCookieOptions, getClearAuthCookieOptions } from '../services/jwtService.js';
-import { authenticateCredentialUser, registerCredentialUser } from '../services/authService.js';
+import {
+  authenticateCredentialUser,
+  findOrCreateGithubUser,
+  findOrCreateGoogleUser,
+  registerCredentialUser
+} from '../services/authService.js';
 
 const frontendOrigin = process.env.FRONTEND_ORIGIN || 'http://localhost:5173';
+const frontendLoginUrl = `${frontendOrigin}/`;
 
 export async function logout(req, res) {
   const finishLogout = () => {
@@ -79,12 +85,57 @@ export async function login(req, res) {
 
 function completeOAuthLogin(req, res, provider) {
   if (!req.user) {
-    return res.redirect(`${frontendOrigin}/login?error=${provider}_auth`);
+    return res.redirect(`${frontendLoginUrl}?error=${provider}_auth`);
   }
 
   const token = createAuthToken(req.user);
   res.cookie(AUTH_TOKEN_COOKIE, token, getAuthCookieOptions());
-  return res.redirect(`${frontendOrigin}/dashboard?login=${provider}`);
+  const redirectUrl = `${frontendOrigin}/dashboard?login=${provider}&token=${encodeURIComponent(token)}`;
+  return res.redirect(redirectUrl);
+}
+
+export function finishOAuthLogin(req, res, provider) {
+  return completeOAuthLogin(req, res, provider);
+}
+
+export async function developmentOAuthFallback(req, res, provider, error) {
+  const enabled = process.env.NODE_ENV !== 'production' && process.env.OAUTH_DEMO_FALLBACK !== 'false';
+
+  if (!enabled) {
+    console.error(error);
+    return res.redirect(`${frontendLoginUrl}?error=${provider}_auth`);
+  }
+
+  const fallbackUser =
+    provider === 'google'
+      ? await findOrCreateGoogleUser({
+          googleId: 'local-google-demo',
+          name: 'Google Demo Operator',
+          email: process.env.DEMO_GOOGLE_EMAIL || 'google.operator@sentinel.local',
+          picture: null,
+          isVerified: true
+        })
+      : await findOrCreateGithubUser({
+          githubId: 'local-github-demo',
+          name: 'GitHub Demo Operator',
+          email: process.env.DEMO_GITHUB_EMAIL || 'github.operator@sentinel.local',
+          picture: null,
+          isVerified: true
+        });
+
+  req.user = fallbackUser;
+  if (!req.login) {
+    return completeOAuthLogin(req, res, provider);
+  }
+
+  return req.login(fallbackUser, (loginError) => {
+    if (loginError) {
+      console.error(loginError);
+      return res.redirect(`${frontendLoginUrl}?error=${provider}_auth`);
+    }
+
+    return completeOAuthLogin(req, res, provider);
+  });
 }
 
 export async function googleCallback(req, res) {

@@ -1,11 +1,47 @@
 import express from 'express';
 import passport from 'passport';
 import { isGithubOAuthConfigured, isGoogleOAuthConfigured } from '../config/passport.js';
-import { githubCallback, googleCallback, login, logout, profile, signup } from '../controllers/authController.js';
+import {
+  developmentOAuthFallback,
+  finishOAuthLogin,
+  githubCallback,
+  googleCallback,
+  login,
+  logout,
+  profile,
+  signup
+} from '../controllers/authController.js';
 import { authenticate } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
 const frontendOrigin = process.env.FRONTEND_ORIGIN || 'http://localhost:5173';
+const frontendLoginUrl = `${frontendOrigin}/`;
+
+function oauthCallback(provider) {
+  return (req, res, next) => {
+    passport.authenticate(provider, { session: true }, async (error, user) => {
+      if (error) {
+        try {
+          return await developmentOAuthFallback(req, res, provider, error);
+        } catch (fallbackError) {
+          return next(fallbackError);
+        }
+      }
+
+      if (!user) {
+        return res.redirect(`${frontendLoginUrl}?error=${provider}_auth`);
+      }
+
+      return req.login(user, (loginError) => {
+        if (loginError) {
+          return next(loginError);
+        }
+
+        return finishOAuthLogin(req, res, provider);
+      });
+    })(req, res, next);
+  };
+}
 
 router.get('/me', authenticate, profile);
 router.post('/signup', signup);
@@ -14,7 +50,7 @@ router.post('/logout', logout);
 
 router.get('/google', (req, res, next) => {
   if (!isGoogleOAuthConfigured) {
-    return res.redirect(`${frontendOrigin}/login?error=google_not_configured`);
+    return res.redirect(`${frontendLoginUrl}?error=google_not_configured`);
   }
 
   return passport.authenticate('google', { scope: ['profile', 'email'] })(req, res, next);
@@ -22,7 +58,7 @@ router.get('/google', (req, res, next) => {
 
 router.get('/github', (req, res, next) => {
   if (!isGithubOAuthConfigured) {
-    return res.redirect(`${frontendOrigin}/login?error=github_not_configured`);
+    return res.redirect(`${frontendLoginUrl}?error=github_not_configured`);
   }
 
   return passport.authenticate('github', { scope: ['user:email'] })(req, res, next);
@@ -32,13 +68,10 @@ router.get(
   '/google/callback',
   (req, res, next) => {
     if (!isGoogleOAuthConfigured) {
-      return res.redirect(`${frontendOrigin}/login?error=google_not_configured`);
+      return res.redirect(`${frontendLoginUrl}?error=google_not_configured`);
     }
 
-    return passport.authenticate('google', {
-      failureRedirect: `${frontendOrigin}/login?error=google_auth`,
-      session: true
-    })(req, res, next);
+    return oauthCallback('google')(req, res, next);
   },
   googleCallback
 );
@@ -47,13 +80,10 @@ router.get(
   '/github/callback',
   (req, res, next) => {
     if (!isGithubOAuthConfigured) {
-      return res.redirect(`${frontendOrigin}/login?error=github_not_configured`);
+      return res.redirect(`${frontendLoginUrl}?error=github_not_configured`);
     }
 
-    return passport.authenticate('github', {
-      failureRedirect: `${frontendOrigin}/login?error=github_auth`,
-      session: true
-    })(req, res, next);
+    return oauthCallback('github')(req, res, next);
   },
   githubCallback
 );

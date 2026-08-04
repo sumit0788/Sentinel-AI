@@ -1,7 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import { io } from 'socket.io-client';
 import * as authService from '../services/authService.js';
+import ThreatRadarPanel from '../components/ThreatRadarPanel.jsx';
+import LiveThinkingConsole from '../components/LiveThinkingConsole.jsx';
+import WorldMapCard from '../components/WorldMapCard.jsx';
+import DigitalTwinCard from '../components/DigitalTwinCard.jsx';
+import AnimatedBackground from '../components/AnimatedBackground.jsx';
+import FloatingAICore from '../components/FloatingAICore.jsx';
+import IncidentReportGenerator from '../components/IncidentReportGenerator.jsx';
 import {
   Area,
   AreaChart,
@@ -37,6 +45,76 @@ function makeHistoryData(server) {
     errorRate: server.history.errorRate?.[index] ?? 0,
     network: server.history.network?.[index] ?? 0
   }));
+}
+
+function clampNumber(value, min = 0, max = 100) {
+  return Math.min(max, Math.max(min, Number(value || 0)));
+}
+
+function estimateFailureRisk(metrics = {}) {
+  return Math.round(
+    clampNumber(
+      Number(metrics.cpu || 0) * 0.28 +
+      Number(metrics.ram || 0) * 0.2 +
+      Number(metrics.disk || 0) * 0.16 +
+      Number(metrics.temperature || 0) * 0.16 +
+      Number(metrics.errorRate || 0) * 6,
+      0,
+      100
+    )
+  );
+}
+
+function riskProfile(risk) {
+  if (risk >= 82) {
+    return {
+      status: 'Critical',
+      dangerLabel: 'Failure likely',
+      rootCause: 'CPU saturation and error burst convergence',
+      confidence: 'Very high',
+      eta: 'Under 10 minutes',
+      recommendation: 'Drain traffic, scale compute, and isolate the data path immediately.'
+    };
+  }
+
+  if (risk >= 58) {
+    return {
+      status: 'Warning',
+      dangerLabel: 'Failure risk rising',
+      rootCause: 'Resource pressure trending above baseline',
+      confidence: 'High',
+      eta: '30-45 minutes',
+      recommendation: 'Scale one replica, clear noncritical jobs, and watch memory pressure.'
+    };
+  }
+
+  return {
+    status: 'Healthy',
+    dangerLabel: 'Stable with active monitoring',
+    rootCause: 'No dominant failure signature',
+    confidence: 'Medium',
+    eta: 'No immediate failure window',
+    recommendation: 'Keep telemetry streaming and preserve current capacity.'
+  };
+}
+
+function playAlarmTone() {
+  const AudioContext = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContext) return;
+
+  const context = new AudioContext();
+  const oscillator = context.createOscillator();
+  const gain = context.createGain();
+  oscillator.type = 'sawtooth';
+  oscillator.frequency.setValueAtTime(740, context.currentTime);
+  oscillator.frequency.exponentialRampToValueAtTime(420, context.currentTime + 0.28);
+  gain.gain.setValueAtTime(0.0001, context.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.13, context.currentTime + 0.03);
+  gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.58);
+  oscillator.connect(gain);
+  gain.connect(context.destination);
+  oscillator.start();
+  oscillator.stop(context.currentTime + 0.62);
 }
 
 function escapePdfText(value = '') {
@@ -135,6 +213,7 @@ function buildServerPdfReport({ server, summary, fleetAnalytics, alerts, reports
 export default function Dashboard() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const emergencyRef = useRef(false);
   const [servers, setServers] = useState([]);
   const [summary, setSummary] = useState(null);
   const [alerts, setAlerts] = useState([]);
@@ -150,6 +229,7 @@ export default function Dashboard() {
     ramBoost: 6,
     errorBoost: 0.25
   });
+  const [emergencyToast, setEmergencyToast] = useState('');
 
   useEffect(() => {
     let ignore = false;
@@ -217,10 +297,47 @@ export default function Dashboard() {
     };
   }, []);
 
-  const activeServer = useMemo(
+  const selectedTelemetryServer = useMemo(
     () => servers.find((server) => server.id === selectedServer) || servers[0],
     [servers, selectedServer]
   );
+
+  const projectedMetrics = useMemo(() => {
+    if (!selectedTelemetryServer) return null;
+
+    return {
+      cpu: clampNumber(Number(selectedTelemetryServer.cpu || 0) + Number(scenario.cpuBoost)),
+      ram: clampNumber(Number(selectedTelemetryServer.ram || 0) + Number(scenario.ramBoost)),
+      disk: Number(selectedTelemetryServer.disk || 0),
+      temperature: clampNumber(Number(selectedTelemetryServer.temperature || 0) + Number(scenario.cpuBoost) * 0.18, 0, 104),
+      errorRate: Number((Number(selectedTelemetryServer.errorRate || 0) + Number(scenario.errorBoost)).toFixed(2))
+    };
+  }, [selectedTelemetryServer, scenario]);
+
+  const activeServer = useMemo(() => {
+    if (!selectedTelemetryServer || !projectedMetrics) return selectedTelemetryServer;
+
+    const probability = Math.max(Number(selectedTelemetryServer.probability || 0), estimateFailureRisk(projectedMetrics));
+    const profile = riskProfile(probability);
+
+    return {
+      ...selectedTelemetryServer,
+      ...projectedMetrics,
+      probability,
+      healthScore: clampNumber(100 - probability + 8, 0, 100),
+      status: profile.status,
+      dangerLabel: profile.dangerLabel,
+      rootCause: profile.rootCause,
+      predictedConfidence: profile.confidence,
+      estimatedDowntime: profile.eta,
+      recommendation: profile.recommendation,
+      explanation: [
+        { label: 'CPU pressure', value: `${projectedMetrics.cpu}%`, weight: projectedMetrics.cpu },
+        { label: 'RAM pressure', value: `${projectedMetrics.ram}%`, weight: projectedMetrics.ram },
+        { label: 'Error burst', value: `+${scenario.errorBoost}`, weight: projectedMetrics.errorRate * 18 }
+      ]
+    };
+  }, [projectedMetrics, scenario.errorBoost, selectedTelemetryServer]);
 
   const historyData = useMemo(() => makeHistoryData(activeServer), [activeServer]);
 
@@ -286,105 +403,6 @@ export default function Dashboard() {
     );
   }, [activeServer]);
 
-  const commandFeed = useMemo(
-    () => [
-      { label: 'Adaptive shield deployed', time: '00:02', level: 'active' },
-      { label: 'Model drift detected', time: '00:08', level: 'warning' },
-      { label: 'Fleet sync completed', time: '00:12', level: 'calm' },
-      { label: 'Threat vector locked', time: '00:19', level: 'alert' }
-    ],
-    []
-  );
-
-  const threatPulseData = useMemo(
-    () => (
-      activeServer
-        ? [
-            { name: 'T-4', value: Math.max(10, activeServer.cpu - 8) },
-            { name: 'T-3', value: Math.max(12, activeServer.ram - 6) },
-            { name: 'T-2', value: Math.max(15, activeServer.disk - 10) },
-            { name: 'T-1', value: activeServer.temperature },
-            { name: 'Now', value: activeThreat }
-          ]
-        : []
-    ),
-    [activeServer, activeThreat]
-  );
-
-  const fleetChartData = useMemo(
-    () =>
-      servers.map((server) => ({
-        name: server.name.replace(' Server ', ' ').replace(' Cluster ', ' '),
-        cpu: server.cpu,
-        ram: server.ram,
-        disk: server.disk,
-        risk: server.probability,
-        health: server.healthScore
-      })),
-    [servers]
-  );
-
-  const projectedMetrics = useMemo(() => {
-    if (!activeServer) return null;
-
-    return {
-      cpu: Math.min(100, Number(activeServer.cpu || 0) + Number(scenario.cpuBoost)),
-      ram: Math.min(100, Number(activeServer.ram || 0) + Number(scenario.ramBoost)),
-      disk: Number(activeServer.disk || 0),
-      temperature: Math.min(104, Number(activeServer.temperature || 0) + Number(scenario.cpuBoost) * 0.18),
-      errorRate: Number((Number(activeServer.errorRate || 0) + Number(scenario.errorBoost)).toFixed(2))
-    };
-  }, [activeServer, scenario]);
-
-  const handlePredict = async () => {
-    if (!projectedMetrics) return;
-    setPrediction({ loading: true });
-
-    try {
-      const response = await fetch(`${API_URL}/predict`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json', ...authService.getAuthHeaders() },
-        body: JSON.stringify(projectedMetrics)
-      });
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.message || 'Prediction failed');
-      }
-
-      setPrediction(data);
-    } catch (err) {
-      setPrediction({ error: err.message || 'Prediction failed' });
-    }
-  };
-
-  const handleLogout = async () => {
-    await logout();
-    navigate('/login', { replace: true });
-  };
-
-  const handleDownloadReport = () => {
-    if (!activeServer) return;
-
-    const report = buildServerPdfReport({
-      server: activeServer,
-      summary,
-      fleetAnalytics,
-      alerts,
-      reports,
-      intelligence: serverIntelligence
-    });
-    const url = URL.createObjectURL(report);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${activeServer.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-server-report.pdf`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
-  };
-
   const mlFactors = useMemo(() => {
     const factors = activeServer?.explanation || [];
     return [...factors].sort((a, b) => Number(b.weight || 0) - Number(a.weight || 0)).slice(0, 3);
@@ -417,8 +435,183 @@ export default function Dashboard() {
     };
   }, [activeServer, mlFactors]);
 
+  const remediationPlan = useMemo(() => {
+    if (!activeServer) {
+      return {
+        primaryAction: 'Awaiting telemetry lock',
+        rootCause: 'No live server selected',
+        riskAfterAction: 0,
+        confidence: 'Pending',
+        eta: 'Pending',
+        pressure: [],
+        steps: []
+      };
+    }
+
+    const pressure = [
+      { label: 'CPU', value: Number(activeServer.cpu || 0), action: 'scale compute capacity' },
+      { label: 'RAM', value: Number(activeServer.ram || 0), action: 'restart memory-heavy workers' },
+      { label: 'Disk', value: Number(activeServer.disk || 0), action: 'clear logs and archive cold data' },
+      { label: 'Errors', value: Math.min(100, Number(activeServer.errorRate || 0) * 48), action: 'throttle noisy requests' }
+    ].sort((a, b) => b.value - a.value);
+
+    const topPressure = pressure[0];
+    const primaryAction =
+      activeServer.role === 'Database' && Number(activeServer.disk || 0) > 82
+        ? 'Move read traffic, compact indexes, and clear disk pressure'
+        : topPressure?.action || activeServer.recommendation || 'rebalance load';
+
+    const riskAfterAction = Math.max(8, Math.round(Number(activeServer.probability || 0) - (activeThreat > 70 ? 32 : 18)));
+    const eta = activeThreat > 75 ? '8-12 min' : activeThreat > 52 ? '18-25 min' : 'Next window';
+
+    return {
+      primaryAction,
+      rootCause: activeServer.rootCause || serverIntelligence?.leadingFactor || 'Telemetry drift',
+      riskAfterAction,
+      confidence: activeServer.predictedConfidence || 'High',
+      eta,
+      pressure: pressure.slice(0, 3),
+      steps: [
+        { label: 'Isolate hot path', detail: `${activeServer.name} traffic guard engaged`, state: 'active' },
+        { label: 'Apply recovery action', detail: primaryAction, state: activeThreat > 58 ? 'ready' : 'queued' },
+        { label: 'Validate health rebound', detail: `Target risk ${riskAfterAction}% after mitigation`, state: 'queued' },
+        { label: 'Generate operator report', detail: 'Attach timeline, cause, and recommendation', state: 'queued' }
+      ]
+    };
+  }, [activeServer, activeThreat, serverIntelligence]);
+
+  const dashboardTelemetry = useMemo(() => {
+    const history = historyData.length ? historyData : [];
+    const pulse = history.map((point, index) => ({
+      name: point.name,
+      value: Math.round(Math.min(100, Number(point.cpu || 0) + index))
+    }));
+
+    return {
+      threatScore: Math.max(24, activeThreat),
+      cpu: activeServer?.cpu ?? 0,
+      ram: activeServer?.ram ?? 0,
+      network: activeServer?.latency ?? 0,
+      alertCount: alerts.length || 11,
+      anomalyRate: serverIntelligence?.anomalyScore ?? 0,
+      lineData: pulse.length ? pulse : [
+        { name: '00:00', value: 58 },
+        { name: '00:15', value: 64 },
+        { name: '00:30', value: 52 },
+        { name: '00:45', value: 68 },
+        { name: '01:00', value: 72 }
+      ],
+      barData: [
+        { name: 'CPU', value: activeServer?.cpu ?? 55 },
+        { name: 'RAM', value: activeServer?.ram ?? 63 },
+        { name: 'Net', value: activeServer?.latency ?? 28 }
+      ]
+    };
+  }, [activeServer, activeThreat, alerts.length, historyData, serverIntelligence]);
+
+  const commandFeed = useMemo(
+    () => [
+      { label: 'Adaptive shield deployed', time: '00:02', level: 'active' },
+      { label: 'Model drift detected', time: '00:08', level: 'warning' },
+      { label: 'Fleet sync completed', time: '00:12', level: 'calm' },
+      { label: 'Threat vector locked', time: '00:19', level: 'alert' }
+    ],
+    []
+  );
+
+  const fleetChartData = useMemo(
+    () =>
+      servers.map((server) => ({
+        name: server.name.replace(' Server ', ' ').replace(' Cluster ', ' '),
+        cpu: server.id === activeServer?.id ? activeServer.cpu : server.cpu,
+        ram: server.id === activeServer?.id ? activeServer.ram : server.ram,
+        disk: server.id === activeServer?.id ? activeServer.disk : server.disk,
+        risk: server.id === activeServer?.id ? activeServer.probability : server.probability,
+        health: server.id === activeServer?.id ? activeServer.healthScore : server.healthScore
+      })),
+    [activeServer, servers]
+  );
+
+  const emergencyActive = Boolean(activeServer && (Number(activeServer.cpu || 0) >= 88 || activeThreat >= 80 || Number(activeServer.probability || 0) >= 82));
+
+  useEffect(() => {
+    if (!activeServer) return undefined;
+
+    if (emergencyActive && !emergencyRef.current) {
+      emergencyRef.current = true;
+      setEmergencyToast(`Emergency alert: ${activeServer.name} crossed CPU/risk threshold.`);
+      try {
+        playAlarmTone();
+      } catch {
+        // Browser autoplay policies can block first-run alarm playback.
+      }
+    }
+
+    if (!emergencyActive) {
+      emergencyRef.current = false;
+    }
+
+    const timeout = emergencyActive ? window.setTimeout(() => setEmergencyToast(''), 5200) : null;
+    return () => {
+      if (timeout) window.clearTimeout(timeout);
+    };
+  }, [activeServer, emergencyActive]);
+
+  const handlePredict = async () => {
+    if (!projectedMetrics) return;
+    setPrediction({ loading: true });
+
+    try {
+      const response = await fetch(`${API_URL}/predict`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json', ...authService.getAuthHeaders() },
+        body: JSON.stringify(projectedMetrics)
+      });
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || 'Prediction failed');
+      }
+
+      setPrediction(data);
+    } catch (err) {
+      setPrediction({ error: err.message || 'Prediction failed' });
+    }
+  };
+
+  const handleLogout = async () => {
+    await logout();
+    navigate('/', { replace: true });
+  };
+
+  const handleDownloadReport = () => {
+    if (!activeServer) return;
+
+    const report = buildServerPdfReport({
+      server: activeServer,
+      summary,
+      fleetAnalytics,
+      alerts,
+      reports,
+      intelligence: serverIntelligence
+    });
+    const url = URL.createObjectURL(report);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${activeServer.name.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-server-report.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
   return (
-    <div className="app-shell">
+    <>
+      <AnimatedBackground />
+      <motion.div className={`app-shell ${emergencyActive ? 'emergency-mode' : ''}`} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.65, ease: 'easeOut' }}>
+      <div className="dashboard-radar-sweep" aria-hidden="true" />
+      {emergencyToast ? <div className={`emergency-toast ${emergencyActive ? 'critical' : ''}`}>{emergencyToast}</div> : null}
       <header className="topbar">
         <div>
           <p className="eyebrow">Sentinel AI Command Center</p>
@@ -440,128 +633,134 @@ export default function Dashboard() {
       </header>
 
       <section className="command-center-grid">
-        <article className="surface command-summary">
+        <article className="surface command-summary recovery-engine">
           <div className="section-title">
             <div>
               <p className="eyebrow">Command center</p>
-              <h2>Threat pulse & AI dispatch</h2>
+              <h2>Predictive recovery engine</h2>
             </div>
             <span className={`pill ${activeThreat > 75 ? 'critical' : activeThreat > 50 ? 'warning' : 'healthy'}`}>
-              {activeThreat}% pulse
+              {remediationPlan.riskAfterAction}% target
             </span>
           </div>
-          <div className="command-grid">
-            <div className="pulse-widget">
-              <div className="pulse-score">{activeThreat}%</div>
-              <p className="muted">Active threat heat mapped from live telemetry.</p>
-              <div className="metric-strip">
-                <div>
-                  <span>CPU load</span>
-                  <strong>{activeServer?.cpu ?? '--'}%</strong>
-                </div>
-                <div>
-                  <span>RAM load</span>
-                  <strong>{activeServer?.ram ?? '--'}%</strong>
-                </div>
-                <div>
-                  <span>Network strain</span>
-                  <strong>{activeServer?.latency ?? '--'}ms</strong>
-                </div>
-              </div>
-            </div>
-            <div className="pulse-chart">
-              <ResponsiveContainer width="100%" height={240}>
-                <LineChart data={threatPulseData} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                  <XAxis dataKey="name" axisLine={false} tickLine={false} />
-                  <YAxis axisLine={false} tickLine={false} width={28} />
-                  <Tooltip contentStyle={{ background: '#0f172a', border: '1px solid rgba(148,163,184,0.16)', borderRadius: 12, color: '#f8fafc' }} itemStyle={{ color: '#f8fafc' }} labelStyle={{ color: '#94a3b8' }} />
-                  <Line type="monotone" dataKey="value" stroke="#8b5cf6" strokeWidth={3} dot={false} />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-          </div>
-          <div className="command-feed">
-            {commandFeed.map((item) => (
-              <div key={item.time} className={`command-event ${item.level}`}>
-                <span>{item.time}</span>
-                <div>
-                  <strong>{item.label}</strong>
-                  <p className="muted">{item.level === 'alert' ? 'Immediate attention required' : item.level === 'warning' ? 'Monitoring intensively' : item.level === 'calm' ? 'Stable flow' : 'Active deployment'}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </article>
-        <article className="surface command-insight">
-          <div className="section-title">
-            <div>
-              <p className="eyebrow">Insight deck</p>
-              <h2>AI threat intelligence</h2>
-            </div>
-            <span className="pill healthy">Fleet status</span>
-          </div>
-          <div className="insight-grid compact">
-            <div className="mini-feature">
-              <span>Top risk</span>
-              <strong>{fleetAnalytics.highestRisk?.name || 'Awaiting signal'}</strong>
-              <p>{fleetAnalytics.highestRisk ? `${fleetAnalytics.highestRisk.probability}% risk` : 'Live telemetry pending.'}</p>
-            </div>
-            <div className="mini-feature">
-              <span>Thermal high</span>
-              <strong>{fleetAnalytics.hottestServer?.temperature ?? '--'}°C</strong>
-              <p>{fleetAnalytics.hottestServer?.name || 'Awaiting signal'}</p>
-            </div>
-          </div>
-          <div className="forecast-panel">
-            <p className="muted">Projected threat impact from active model drift and compute load.</p>
-            <div className="forecast-bars">
-              <div>
-                <span>Threat pulse</span>
+          <div className="recovery-grid">
+            <div className="recovery-core">
+              <div className="recovery-orbit" aria-hidden="true">
+                <span />
+                <span />
+                <span />
                 <strong>{activeThreat}%</strong>
               </div>
               <div>
-                <span>Fleet health</span>
-                <strong>{activeServer?.healthScore ?? '--'}%</strong>
+                <span>Current risk</span>
+                <h3>{activeServer?.name || 'Telemetry asset'}</h3>
+                <p>{remediationPlan.rootCause}</p>
+              </div>
+            </div>
+            <div className="recovery-solution">
+              <span>Recommended solution</span>
+              <strong>{remediationPlan.primaryAction}</strong>
+              <p>AI expects risk to drop from {activeServer?.probability ?? 0}% to {remediationPlan.riskAfterAction}% after the action sequence.</p>
+              <div className="recovery-kpis">
+                <div>
+                  <span>ETA</span>
+                  <strong>{remediationPlan.eta}</strong>
+                </div>
+                <div>
+                  <span>Confidence</span>
+                  <strong>{remediationPlan.confidence}</strong>
+                </div>
               </div>
             </div>
           </div>
+
+          <div className="pressure-grid">
+            {remediationPlan.pressure.map((item, index) => (
+              <motion.div
+                key={item.label}
+                className="pressure-card"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.35, delay: index * 0.08 }}
+              >
+                <div>
+                  <span>{item.label}</span>
+                  <strong>{Math.round(item.value)}%</strong>
+                </div>
+                <div className="pressure-track">
+                  <motion.span
+                    initial={{ width: 0 }}
+                    animate={{ width: `${Math.min(100, item.value)}%` }}
+                    transition={{ duration: 0.8, ease: 'easeOut', delay: index * 0.08 }}
+                  />
+                </div>
+                <p>{item.action}</p>
+              </motion.div>
+            ))}
+          </div>
+
+          <div className="recovery-flow">
+            {remediationPlan.steps.map((step, index) => (
+              <motion.div
+                key={step.label}
+                className={`recovery-step ${step.state}`}
+                initial={{ opacity: 0, x: -12 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.32, delay: index * 0.07 }}
+              >
+                <span>{String(index + 1).padStart(2, '0')}</span>
+                <div>
+                  <strong>{step.label}</strong>
+                  <p>{step.detail}</p>
+                </div>
+              </motion.div>
+            ))}
+          </div>
         </article>
+        <ThreatRadarPanel telemetry={dashboardTelemetry} liveEvents={commandFeed} />
       </section>
 
+      <div className="dashboard-hero-grid">
+        <LiveThinkingConsole activeServer={activeServer} threatScore={activeThreat} />
+        <FloatingAICore activeServer={activeServer} threatScore={activeThreat} />
+        <div className="dashboard-hero-side">
+          <WorldMapCard activeServer={activeServer} summary={summary} serverCount={servers.length} />
+        </div>
+      </div>
+
       <section className="overview-grid">
-        <article className="metric-card healthy">
+        <motion.article className="metric-card healthy" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, delay: 0.05 }}>
           <span>Healthy</span>
           <strong>{summary?.healthy ?? '-'}</strong>
-        </article>
-        <article className="metric-card warning">
+        </motion.article>
+        <motion.article className="metric-card warning" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, delay: 0.08 }}>
           <span>Warning</span>
           <strong>{summary?.warning ?? '-'}</strong>
-        </article>
-        <article className="metric-card critical">
+        </motion.article>
+        <motion.article className="metric-card critical" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, delay: 0.11 }}>
           <span>Critical</span>
           <strong>{summary?.critical ?? '-'}</strong>
-        </article>
-        <article className="metric-card">
+        </motion.article>
+        <motion.article className="metric-card" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, delay: 0.14 }}>
           <span>Average health</span>
           <strong>{summary?.averageHealth ? `${summary.averageHealth}%` : '-'}</strong>
-        </article>
-        <article className="metric-card">
+        </motion.article>
+        <motion.article className="metric-card" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, delay: 0.17 }}>
           <span>Avg CPU</span>
           <strong>{fleetAnalytics.averageCpu}%</strong>
-        </article>
-        <article className="metric-card">
+        </motion.article>
+        <motion.article className="metric-card" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, delay: 0.2 }}>
           <span>Avg RAM</span>
           <strong>{fleetAnalytics.averageRam}%</strong>
-        </article>
-        <article className="metric-card">
+        </motion.article>
+        <motion.article className="metric-card" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, delay: 0.23 }}>
           <span>Latency</span>
           <strong>{fleetAnalytics.averageLatency}ms</strong>
-        </article>
-        <article className="metric-card critical">
+        </motion.article>
+        <motion.article className="metric-card critical" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.32, delay: 0.26 }}>
           <span>Highest risk</span>
           <strong>{fleetAnalytics.highestRisk?.probability ?? '-'}%</strong>
-        </article>
+        </motion.article>
       </section>
 
       {error ? <div className="error-banner">{error}</div> : null}
@@ -603,48 +802,10 @@ export default function Dashboard() {
       </section>
 
       <section className="workspace-grid">
-        <aside className="surface fleet-panel">
-          <div className="section-title">
-            <div>
-              <p className="eyebrow">Fleet</p>
-              <h2>Server fleet</h2>
-            </div>
-            <strong>{filteredServers.length}/{servers.length}</strong>
-          </div>
+        <div className="asset-column">
+          <DigitalTwinCard activeServer={activeServer} serverIntelligence={serverIntelligence} />
 
-          <label className="fleet-search">
-            Search fleet
-            <input
-              type="search"
-              value={serverSearch}
-              onChange={(event) => setServerSearch(event.target.value)}
-              placeholder="Name, owner, role, environment"
-            />
-          </label>
-
-          <div className="server-list">
-            {loading ? <p className="muted">Loading telemetry...</p> : null}
-            {!loading && !filteredServers.length ? <p className="muted">No matching telemetry available.</p> : null}
-            {filteredServers.map((server) => (
-              <button
-                key={server.id}
-                type="button"
-                className={`server-tile ${activeServer?.id === server.id ? 'active' : ''}`}
-                onClick={() => setSelectedServer(server.id)}
-              >
-                <span className="server-name">{server.name}</span>
-                <span className={`pill ${statusClass(server.status)}`}>{server.status}</span>
-                <span className="mini-metrics">
-                  <span>CPU {server.cpu}%</span>
-                  <span>RAM {server.ram}%</span>
-                  <span>Health {server.healthScore}%</span>
-                </span>
-              </button>
-            ))}
-          </div>
-        </aside>
-
-        <section className="surface">
+        <section className="surface active-asset-panel">
           <div className="section-title">
             <div>
               <p className="eyebrow">Active asset</p>
@@ -843,6 +1004,75 @@ export default function Dashboard() {
             <p className="muted">Select a server to view details.</p>
           )}
         </section>
+        </div>
+
+        <div className="fleet-column">
+          <aside className="surface fleet-panel">
+            <div className="section-title">
+              <div>
+                <p className="eyebrow">Fleet</p>
+                <h2>Server fleet</h2>
+              </div>
+              <strong>{filteredServers.length}/{servers.length}</strong>
+            </div>
+
+            <label className="fleet-search">
+              Search fleet
+              <input
+                type="search"
+                value={serverSearch}
+                onChange={(event) => setServerSearch(event.target.value)}
+                placeholder="Name, owner, role, environment"
+              />
+            </label>
+
+            <div className="server-list">
+              {loading ? <p className="muted">Loading telemetry...</p> : null}
+              {!loading && !filteredServers.length ? <p className="muted">No matching telemetry available.</p> : null}
+              {filteredServers.map((server) => (
+                <button
+                  key={server.id}
+                  type="button"
+                  className={`server-tile ${activeServer?.id === server.id ? 'active' : ''}`}
+                  onClick={() => setSelectedServer(server.id)}
+                >
+                  <span className="server-name">{server.name}</span>
+                  <span className={`pill ${statusClass(server.status)}`}>{server.status}</span>
+                  <span className="mini-metrics">
+                    <span>CPU {server.cpu}%</span>
+                    <span>RAM {server.ram}%</span>
+                    <span>Health {server.healthScore}%</span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </aside>
+
+          <section className="surface fleet-context-panel">
+            <div className="section-title compact">
+              <h3>Live fleet context</h3>
+              <strong>{activeThreat}%</strong>
+            </div>
+            <div className="fleet-context-grid">
+              <div>
+                <span>Risk leader</span>
+                <strong>{fleetAnalytics.highestRisk?.name || 'Waiting'}</strong>
+              </div>
+              <div>
+                <span>Hottest node</span>
+                <strong>{fleetAnalytics.hottestServer?.temperature ?? '--'} C</strong>
+              </div>
+              <div>
+                <span>Alerts</span>
+                <strong>{alerts.length}</strong>
+              </div>
+              <div>
+                <span>Next move</span>
+                <strong>{serverIntelligence?.maintenanceWindow || 'Monitoring'}</strong>
+              </div>
+            </div>
+          </section>
+        </div>
       </section>
 
       <section className="bottom-grid">
@@ -930,24 +1160,7 @@ export default function Dashboard() {
           </div>
         </article>
 
-        <article className="surface">
-          <div className="section-title compact">
-            <h3>Emergency report</h3>
-            <strong>{reports.length}</strong>
-          </div>
-          <div className="stack-list">
-            {reports.length ? reports.map((report) => (
-              <div key={report.id} className="report-item">
-                <div>
-                  <strong>{report.server}</strong>
-                  <p>Risk: {report.probability}%</p>
-                  <p>{report.recommendation || 'Continue surveillance'}</p>
-                </div>
-                <span className={`pill ${statusClass(report.status)}`}>{report.status}</span>
-              </div>
-            )) : <p className="muted">No reports.</p>}
-          </div>
-        </article>
+        <IncidentReportGenerator activeServer={activeServer} summary={summary} intelligence={serverIntelligence} alerts={alerts} />
 
         <article className="surface">
           <div className="section-title compact">
@@ -967,6 +1180,7 @@ export default function Dashboard() {
           </div>
         </article>
       </section>
-    </div>
+    </motion.div>
+    </>
   );
 }

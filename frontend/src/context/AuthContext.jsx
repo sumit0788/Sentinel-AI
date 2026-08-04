@@ -10,8 +10,8 @@ export function AuthProvider({ children }) {
   const refreshUser = async () => {
     try {
       const profile = await authService.fetchCurrentUser();
-      setUser(profile.user);
-      return profile.user;
+      setUser(profile.user || null);
+      return profile.user || null;
     } catch (_err) {
       setUser(null);
       return null;
@@ -36,7 +36,9 @@ export function AuthProvider({ children }) {
 
   const logout = async () => {
     await authService.logout().catch(() => {});
+    authService.clearStoredToken();
     setUser(null);
+    setLoading(false);
   };
 
   const googleLogin = () => authService.googleLogin();
@@ -44,11 +46,13 @@ export function AuthProvider({ children }) {
   const loginWithJwt = async (credentials) => {
     const data = await authService.loginWithJwt(credentials);
     setUser(data.user);
+    setLoading(false);
     return data.user;
   };
   const signupWithJwt = async (credentials) => {
     const data = await authService.signupWithJwt(credentials);
     setUser(data.user);
+    setLoading(false);
     return data.user;
   };
 
