@@ -1,0 +1,70 @@
+# Render Blueprint: the Node API and the Python model service.
+# Values marked "sync: false" are asked for in the Render dashboard and never stored here.
+# See DEPLOYMENT.md.
+services:
+  - type: web
+    name: sentinel-ai-ml
+    runtime: python
+    plan: free
+    buildCommand: pip install -r ml/requirements.txt
+    startCommand: uvicorn ml.api:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    buildFilter:
+      paths:
+        - ml/**
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      - key: ML_API_KEY
+        generateValue: true
+
+  - type: web
+    name: sentinel-ai-api
+    runtime: node
+    plan: free
+    # No rootDir: the API also reads ml/models/*.json.
+    buildCommand: npm ci --prefix backend
+    startCommand: npm start --prefix backend
+    healthCheckPath: /health
+    buildFilter:
+      paths:
+        - backend/**
+        - ml/models/*.json
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: ML_API_ORIGIN
+        fromService:
+          type: web
+          name: sentinel-ai-ml
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: ML_API_KEY
+        fromService:
+          type: web
+          name: sentinel-ai-ml
+          envVarKey: ML_API_KEY
+      # The free plan has a small share of a processor.
+      - key: ML_TIMEOUT_MS
+        value: "5000"
+      - key: FRONTEND_ORIGIN
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_CALLBACK_URL
+        sync: false
+      - key: GITHUB_CLIENT_ID
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
+        sync: false
+      - key: GITHUB_CALLBACK_URL
+        sync: false

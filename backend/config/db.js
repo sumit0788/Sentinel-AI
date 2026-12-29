@@ -1,23 +1,37 @@
 import { Pool } from 'pg';
-import dotenv from 'dotenv';
+import { isProduction } from './env.js';
 
-dotenv.config();
-
+// A hosted database gives one DATABASE_URL. The separate DB_* settings work too.
 const poolOptions = {
-  host: String(process.env.DB_HOST || 'localhost'),
-  port: Number(process.env.DB_PORT || 5432),
-  database: String(process.env.DB_NAME || 'sentinel_ai'),
-  user: String(process.env.DB_USER || 'postgres'),
+  ...(process.env.DATABASE_URL
+    ? { connectionString: process.env.DATABASE_URL }
+    : {
+        host: String(process.env.DB_HOST || 'localhost'),
+        port: Number(process.env.DB_PORT || 5432),
+        database: String(process.env.DB_NAME || 'sentinel_ai'),
+        user: String(process.env.DB_USER || 'postgres')
+      }),
   max: 10,
   idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 2000
+  // A hosted database may need a few seconds to wake up.
+  connectionTimeoutMillis: isProduction ? 15000 : 2000
 };
 
-if (process.env.DB_PASSWORD !== undefined && process.env.DB_PASSWORD !== '') {
+// Encrypted, and the server's certificate is checked. DB_SSL_CA is only for
+// providers that sign with their own authority.
+if (process.env.DB_SSL === 'true') {
+  poolOptions.ssl = { rejectUnauthorized: true };
+  if (process.env.DB_SSL_CA) poolOptions.ssl.ca = process.env.DB_SSL_CA.replace(/\\n/g, '\n');
+}
+
+if (!process.env.DATABASE_URL && process.env.DB_PASSWORD !== undefined && process.env.DB_PASSWORD !== '') {
   poolOptions.password = String(process.env.DB_PASSWORD);
 }
 
 const pool = new Pool(poolOptions);
+// Hosted databases close idle connections. Without a listener that ends the process.
+pool.on('error', (error) => console.error('Idle database connection closed:', error.message));
+
 let useFallback = false;
 const fallbackUsers = [];
 let nextUserId = 1;
@@ -159,6 +173,9 @@ async function tryPoolQuery(sql, params) {
   try {
     return await pool.query(sql, params);
   } catch (error) {
+    // In production accounts must never move to memory, where a restart loses them.
+    // An error with a severity came from a working database, for example a duplicate email.
+    if (isProduction || error.severity) throw error;
     if (!useFallback) {
       useFallback = true;
       console.warn('PostgreSQL unavailable, falling back to in-memory user storage:', error.message);
@@ -215,8 +232,21 @@ export async function ensureUsersTable() {
       WHERE github_id IS NOT NULL;
     `);
   } catch (error) {
+    if (isProduction) throw error;
     useFallback = true;
     console.warn('PostgreSQL unavailable, falling back to in-memory user storage:', error.message);
+  }
+}
+
+// Asks the database itself, for the readiness check.
+export async function pingDatabase() {
+  if (useFallback) return false;
+  try {
+    await pool.query('SELECT 1');
+    return true;
+  } catch (error) {
+    console.error('Database check failed:', error.message);
+    return false;
   }
 }
 

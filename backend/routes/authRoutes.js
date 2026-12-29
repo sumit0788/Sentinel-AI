@@ -19,6 +19,7 @@ function oauthCallback(provider) {
     const origin = getFrontendOrigin(req);
     passport.authenticate(provider, { session: true }, (error, user) => {
       if (error || !user) {
+        if (error) console.error(`${provider} sign-in failed:`, error.message);
         return res.redirect(`${origin}/?error=${provider}_auth`);
       }
 

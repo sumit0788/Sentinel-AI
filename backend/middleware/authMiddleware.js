@@ -21,8 +21,14 @@ export async function authenticate(req, res, next) {
     return res.status(401).json({ success: false, message: 'Sign in with Google or GitHub to continue' });
   }
 
+  let payload;
   try {
-    const payload = verifyAuthToken(token);
+    payload = verifyAuthToken(token);
+  } catch (_error) {
+    return res.status(401).json({ success: false, message: 'Your session expired. Sign in again.' });
+  }
+
+  try {
     const user = await findUserById(payload.sub);
 
     if (!user) {
@@ -32,7 +38,8 @@ export async function authenticate(req, res, next) {
     req.user = user;
     req.auth = { type: 'jwt', payload };
     return next();
-  } catch (_error) {
-    return res.status(401).json({ success: false, message: 'Your session expired. Sign in again.' });
+  } catch (error) {
+    console.error('Could not look up the signed-in user:', error.message);
+    return res.status(503).json({ success: false, message: 'Accounts are not available right now. Try again shortly.' });
   }
 }

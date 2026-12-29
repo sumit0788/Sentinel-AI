@@ -1,5 +1,5 @@
-const API_ORIGIN =
-  import.meta.env.VITE_API_ORIGIN ||
+export const API_ORIGIN =
+  import.meta.env.VITE_API_ORIGIN?.replace(/\/+$/, '') ||
   (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1'
     ? window.location.origin
     : 'http://localhost:5001');
@@ -91,7 +91,9 @@ async function startOAuthLogin(provider) {
     const response = await fetch(`${API_ORIGIN}/health`, { credentials: 'include' });
     if (!response.ok) throw new Error();
   } catch (_error) {
-    throw new Error('The sign-in service is not running. Start the project with "npm run dev" and try again.');
+    throw new Error(import.meta.env.PROD
+      ? 'The sign-in service is not answering. Wait a minute and try again.'
+      : 'The sign-in service is not running. Start the project with "npm run dev" and try again.');
   }
 
   window.location.assign(`${AUTH_URL}/${provider}`);

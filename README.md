@@ -30,12 +30,13 @@ npm run dev          # Python on 8000, Node on 5001, website on http://localhost
 | `npm run evaluate-forecast` | Measures the forecast and the decisions on simulated faults. Run it after retraining, with Python running |
 | `npm run record-demo` | Records the front page story and its numbers again. Run it after retraining, with Python running |
 
-Settings go in `backend/.env`:
+Settings go in `backend/.env` ([example](backend/.env.example)). To put it online, see [DEPLOYMENT.md](DEPLOYMENT.md).
 
 | Name | Purpose |
 |---|---|
-| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | PostgreSQL. Without it, accounts live in memory |
-| `JWT_SECRET`, `SESSION_SECRET` | **Set both before deploying.** The built-in defaults are public in this repository |
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | PostgreSQL. Without it, accounts live in memory. Production needs a database |
+| `DATABASE_URL` | One address, instead of the five above |
+| `JWT_SECRET`, `SESSION_SECRET` | **Set both before deploying.** The built-in defaults are public in this repository, so production refuses to start with them |
 | `GOOGLE_*`, `GITHUB_*` | OAuth client id, secret and callback URL |
 | `AGENT_KEY` | Key a remote agent must send. Optional on your own computer |
 | `JWT_DEMO_RECOVERY` | `true` lets a wrong password reset an account. Local demos only |
@@ -80,7 +81,7 @@ Forecast and decisions, on 72 simulated faults and 18 calm runs that were not us
 - Rows have no time window, so the model gives a chance of failure, not a time. The countdown on the Live page is a separate straight-line trend.
 - What each fix does to the readings is assumed. Only the resulting risk comes from the model.
 - Fleet state and incidents are held in memory and reset when Node restarts.
-- Vercel functions do not keep timers or WebSockets alive, so live updates need a normal server for the backend. The current version has not been tested on Vercel.
+- Vercel functions do not keep timers or WebSockets alive, so the backend runs on a normal server and only the website runs on Vercel.
 
 ## Where things are
 

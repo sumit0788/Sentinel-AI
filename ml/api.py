@@ -1,5 +1,7 @@
 """FastAPI service that scores telemetry and explains every score."""
+import hmac
 import json
+import os
 import time
 from pathlib import Path
 from typing import List
@@ -7,7 +9,7 @@ from typing import List
 import joblib
 import numpy as np
 import pandas as pd
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 from xgboost import DMatrix
 
@@ -25,6 +27,13 @@ CRITICAL = BUNDLE['critical_threshold']
 METRICS_FILE = MODEL_DIR / 'metrics.json'
 
 app = FastAPI(title='Sentinel AI ML Service')
+
+
+def require_key(x_ml_key: str = Header(default='')):
+    """Only the Node API may ask for scores. Without ML_API_KEY, as on a developer's computer, anyone may."""
+    key = os.environ.get('ML_API_KEY', '')
+    if key and not hmac.compare_digest(x_ml_key.encode(), key.encode()):
+        raise HTTPException(401, 'Unknown caller')
 
 
 class Telemetry(BaseModel):
@@ -102,12 +111,12 @@ def metrics():
     return json.loads(METRICS_FILE.read_text(encoding='utf-8'))
 
 
-@app.post('/predict')
+@app.post('/predict', dependencies=[Depends(require_key)])
 def predict(payload: Telemetry):
     return predict_many([payload])[0]
 
 
-@app.post('/predict/risk')
+@app.post('/predict/risk', dependencies=[Depends(require_key)])
 def predict_risk(payload: Rows):
     if any(len(row) != len(FEATURES) for row in payload.rows):
         raise HTTPException(422, f'Every row needs {len(FEATURES)} numbers.')
@@ -119,7 +128,7 @@ def predict_risk(payload: Rows):
     return {'version': BUNDLE['version'], 'risks': [round(float(r), 4) for r in risks]}
 
 
-@app.post('/predict/batch')
+@app.post('/predict/batch', dependencies=[Depends(require_key)])
 def predict_batch(payload: Batch):
     started = time.perf_counter()
     results = predict_many(payload.items)

@@ -21,14 +21,11 @@ export function AuthProvider({ children }) {
   };
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const token = params.get('token');
+    // Google and GitHub sign-in come back with the token after the #.
+    const token = new URLSearchParams(window.location.hash.slice(1)).get('token');
     if (token) {
       authService.setStoredToken(token);
-      params.delete('token');
-      const nextSearch = params.toString();
-      const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
-      window.history.replaceState({}, '', nextUrl);
+      window.history.replaceState({}, '', `${window.location.pathname}${window.location.search}`);
     }
 
     refreshUser();

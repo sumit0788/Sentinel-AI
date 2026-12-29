@@ -1,3 +1,4 @@
+import { normalizeOrigin } from '../config/env.js';
 import { AUTH_TOKEN_COOKIE, createAuthToken, getAuthCookieOptions, getClearAuthCookieOptions } from '../services/jwtService.js';
 import {
   authenticateCredentialUser,
@@ -8,7 +9,7 @@ import {
 
 export function getFrontendOrigin(req) {
   if (process.env.FRONTEND_ORIGIN) {
-    return process.env.FRONTEND_ORIGIN;
+    return normalizeOrigin(process.env.FRONTEND_ORIGIN);
   }
   if (req) {
     const rawHost = req.headers['x-forwarded-host'] || req.headers.host;
@@ -94,6 +95,7 @@ export async function signup(req, res) {
       return res.status(409).json({ success: false, message: 'An account already exists for this email.' });
     }
 
+    console.error('Sign-up failed:', error.message);
     return res.status(500).json({ success: false, message: 'Unable to create account.' });
   }
 }
@@ -106,7 +108,8 @@ export async function login(req, res) {
     }
 
     return sendTokenResponse(res, result.user);
-  } catch (_error) {
+  } catch (error) {
+    console.error('Sign-in failed:', error.message);
     return res.status(500).json({ success: false, message: 'Unable to sign in.' });
   }
 }
@@ -119,7 +122,8 @@ function completeOAuthLogin(req, res, provider) {
 
   const token = createAuthToken(req.user);
   res.cookie(AUTH_TOKEN_COOKIE, token, getAuthCookieOptions());
-  const redirectUrl = `${origin}/dashboard?login=${provider}&token=${encodeURIComponent(token)}`;
+  // After the #, so the token is never sent to a server or written to its logs.
+  const redirectUrl = `${origin}/dashboard?login=${provider}#token=${encodeURIComponent(token)}`;
   return res.redirect(redirectUrl);
 }
 

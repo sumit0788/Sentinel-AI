@@ -1,8 +1,6 @@
-import { getAuthHeaders } from '../services/authService.js';
+import { API_ORIGIN, getAuthHeaders } from '../services/authService.js';
 
-export const API_ORIGIN =
-  import.meta.env.VITE_API_ORIGIN ||
-  (['localhost', '127.0.0.1'].includes(window.location.hostname) ? 'http://localhost:5001' : window.location.origin);
+export { API_ORIGIN };
 
 export async function api(path, { method = 'GET', body } = {}) {
   const response = await fetch(`${API_ORIGIN}/api${path}`, {

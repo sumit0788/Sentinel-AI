@@ -1,4 +1,4 @@
-import dotenv from 'dotenv';
+import { isProduction, normalizeOrigin, productionProblems } from './config/env.js';
 import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
@@ -9,7 +9,7 @@ import { createServer } from 'http';
 import { Server } from 'socket.io';
 import './config/passport.js';
 import authRoutes from './routes/authRoutes.js';
-import { ensureUsersTable } from './config/db.js';
+import { ensureUsersTable, pingDatabase } from './config/db.js';
 import { verifySocketToken } from './middleware/auth.js';
 import { authenticate } from './middleware/authMiddleware.js';
 import { createFleet, HISTORY } from './services/fleet.js';
@@ -17,11 +17,19 @@ import { createMlClient, readForecastMetrics, readModelMetrics } from './service
 import { FAULTS } from './services/simulator.js';
 import { FEATURES, parseMetrics } from './services/telemetry.js';
 
-dotenv.config();
+if (isProduction) {
+  const problems = productionProblems(process.env);
+  if (problems.length) {
+    console.error(`The API cannot start in production:\n- ${problems.join('\n- ')}`);
+    process.exit(1);
+  }
+}
 
 const app = express();
+// Render ends HTTPS in front of the app. Without this, secure cookies are never sent.
+if (isProduction) app.set('trust proxy', 1);
 const port = Number(process.env.PORT || 5001);
-const frontendOrigin = process.env.FRONTEND_ORIGIN || 'http://localhost:5173';
+const frontendOrigin = normalizeOrigin(process.env.FRONTEND_ORIGIN || 'http://localhost:5173');
 const mlApiOrigin = process.env.ML_API_ORIGIN || 'http://localhost:8000';
 const tickMs = Number(process.env.TICK_MS || 2000);
 const allowedFrontendOrigins = Array.from(
@@ -43,6 +51,9 @@ function isAllowedOrigin(origin) {
     return true;
   }
 
+  // Local addresses are for development only.
+  if (isProduction) return origin === frontendOrigin;
+
   return allowedFrontendOrigins.includes(origin) || /^http:\/\/(localhost|127\.0\.0\.1):517\d+$/.test(origin);
 }
 
@@ -55,7 +66,7 @@ const io = new Server(httpServer, {
         return;
       }
 
-      callback(new Error(`Origin ${origin} is not allowed by CORS`));
+      callback(null, false);
     },
     methods: ['GET', 'POST', 'PUT', 'DELETE'],
     credentials: true
@@ -70,7 +81,8 @@ app.use(cors({
       return;
     }
 
-    callback(new Error(`Origin ${origin} is not allowed by CORS`));
+    // No CORS headers, so the browser blocks it. Not a server error.
+    callback(null, false);
   },
   credentials: true
 }));
@@ -96,7 +108,15 @@ app.get('/health', (_req, res) => {
   res.json({ success: true, service: 'sentinel-ai-api' });
 });
 
-const ml = createMlClient({ origin: mlApiOrigin });
+const ml = createMlClient({ origin: mlApiOrigin, apiKey: process.env.ML_API_KEY, timeoutMs: Number(process.env.ML_TIMEOUT_MS || 2000) });
+
+// Also asks the database. Kept apart from /health, which the host calls every
+// few seconds and which would never let a hosted database sleep.
+app.get('/health/ready', async (_req, res) => {
+  const database = await pingDatabase();
+  res.status(database ? 200 : 503).json({ success: database, database: database ? 'connected' : 'unavailable', engine: ml.getEngine().name });
+});
+
 const fleet = createFleet({ ml, tickMs });
 
 function broadcast() {
@@ -258,21 +278,20 @@ io.on('connection', (socket) => {
 });
 
 app.use((err, _req, res, _next) => {
+  // A body that is not valid JSON, or is too large, is the caller's mistake.
+  if (err.expose && err.status >= 400 && err.status < 500) {
+    return res.status(err.status).json({ success: false, message: 'That request could not be read.' });
+  }
   console.error(err);
-  res.status(500).json({ success: false, message: 'Internal server error' });
+  return res.status(500).json({ success: false, message: 'Internal server error' });
 });
 
-await ensureUsersTable();
-// Fill the chart before anyone connects.
-for (let i = 0; i < HISTORY; i += 1) await fleet.tick();
-
-setInterval(async () => {
-  try {
-    if (await fleet.tick()) broadcast();
-  } catch (error) {
-    console.error('Telemetry pass failed:', error);
-  }
-}, tickMs);
+try {
+  await ensureUsersTable();
+} catch (error) {
+  console.error('The API cannot start without its database:', error.message);
+  process.exit(1);
+}
 
 if (!process.env.VERCEL) {
   httpServer.on('error', (err) => {
@@ -285,8 +304,24 @@ if (!process.env.VERCEL) {
   });
 
   httpServer.listen(port, () => {
-    console.log(`Sentinel AI API running on http://localhost:${port}`);
+    console.log(`Sentinel AI API running on port ${port}`);
   });
 }
+
+// Fill the chart. The port is already open, because a slow ML service would
+// otherwise make the host think the start has failed.
+try {
+  for (let i = 0; i < HISTORY; i += 1) await fleet.tick();
+} catch (error) {
+  console.error('Could not fill the chart:', error);
+}
+
+setInterval(async () => {
+  try {
+    if (await fleet.tick()) broadcast();
+  } catch (error) {
+    console.error('Telemetry pass failed:', error);
+  }
+}, tickMs);
 
 export default app;

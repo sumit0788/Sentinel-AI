@@ -11,3 +11,6 @@ frontend/node_modules/
 
 !.env.example
 !**/.env.example
+.vercel/
+__pycache__/
+dev-logs/

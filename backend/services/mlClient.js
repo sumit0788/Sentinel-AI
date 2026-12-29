@@ -56,8 +56,9 @@ export function predictWithFallback(metrics) {
   };
 }
 
-export function createMlClient({ origin, timeoutMs = 2000, fetchImpl = fetch }) {
+export function createMlClient({ origin, apiKey, timeoutMs = 2000, retryMs = 10000, fetchImpl = fetch }) {
   let engine = { name: 'unknown' };
+  let retryAt = 0; // after a failure, use the backup for a while instead of waiting on every check
 
   function setEngine(next) {
     if (next.name !== engine.name) console.log(`Prediction engine: ${next.name} (${next.version})`);
@@ -65,7 +66,11 @@ export function createMlClient({ origin, timeoutMs = 2000, fetchImpl = fetch }) 
   }
 
   async function call(path, options = {}) {
-    const response = await fetchImpl(`${origin}${path}`, { ...options, signal: AbortSignal.timeout(timeoutMs) });
+    const response = await fetchImpl(`${origin}${path}`, {
+      ...options,
+      headers: { ...options.headers, ...(apiKey ? { 'x-ml-key': apiKey } : {}) },
+      signal: AbortSignal.timeout(timeoutMs)
+    });
     if (!response.ok) throw new Error(`ML service answered ${response.status}`);
     return response.json();
   }
@@ -73,6 +78,7 @@ export function createMlClient({ origin, timeoutMs = 2000, fetchImpl = fetch }) 
   // One request for every row, instead of one per server.
   async function predictBatch(rows) {
     try {
+      if (Date.now() < retryAt) throw new Error('Waiting before asking the ML service again');
       if (engine.name !== 'xgboost') {
         const health = await call('/health');
         if (health.threshold === undefined) throw new Error('ML service is an older version');
@@ -92,6 +98,7 @@ export function createMlClient({ origin, timeoutMs = 2000, fetchImpl = fetch }) 
       if (body.version !== engine.version) engine = { name: 'unknown' };
       return { results: body.results, inferenceMs: body.inferenceMs };
     } catch (_error) {
+      if (Date.now() >= retryAt) retryAt = Date.now() + retryMs;
       const started = performance.now();
       setEngine({
         name: 'fallback',
