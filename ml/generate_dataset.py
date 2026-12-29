@@ -67,7 +67,13 @@ def clamp(value, minimum=0, maximum=100):
     return max(minimum, min(maximum, value))
 
 
-def build_row(profile):
+def build_row(profile, include_truth=False):
+    """One simulated server snapshot.
+
+    include_truth adds the hidden probability the label was drawn from. It is
+    never written to the CSV; train_model.py uses it as a reference point for
+    how predictable the simulated failures are.
+    """
     cpu = clamp(random.gauss(profile['cpu_base'], 18))
     ram = clamp(random.gauss(profile['ram_base'], 15))
     disk = clamp(random.gauss(profile['disk_base'], 18))
@@ -113,7 +119,7 @@ def build_row(profile):
     if health_score < 40:
         throughput = clamp(throughput - random.uniform(15, 40), 20, 520)
 
-    return {
+    row = {
         'cpu': round(cpu, 1),
         'ram': round(ram, 1),
         'disk': round(disk, 1),
@@ -127,6 +133,9 @@ def build_row(profile):
         'health_score': health_score,
         'failure': failure
     }
+    if include_truth:
+        row['true_probability'] = failure_probability
+    return row
 
 
 def generate_dataset(rows=100000):

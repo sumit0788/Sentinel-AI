@@ -1,0 +1,5 @@
+Programming: Python, JavaScript (ES6+), SQL
+Computer Science: Data Structures, Algorithms, Object-Oriented Programming, Database Management Systems
+Web Basics: HTML5, CSS3, React, Vite, Tailwind CSS
+Backend and APIs: Node.js, Express.js, FastAPI, REST APIs, Socket.IO, JWT, OAuth 2.0
+AI/ML and Data: Scikit-learn, XGBoost, Pandas, NumPy, PostgreSQL

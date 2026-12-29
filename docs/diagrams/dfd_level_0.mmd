@@ -1,0 +1,6 @@
+flowchart LR
+  OP[Operator] -->|credentials, scenario inputs| SYS((Sentinel AI))
+  SYS -->|dashboard, prediction and recommendations| OP
+  SYS <-->|OAuth profile / consent| IDP[Google or GitHub]
+  SYS <-->|user account reads/writes| DB[(PostgreSQL or memory fallback)]
+  SYS <-->|feature payload / result| AI[FastAPI model service or JS fallback]

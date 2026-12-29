@@ -1,0 +1,15 @@
+erDiagram
+  USERS {
+    SERIAL id PK
+    TEXT name
+    TEXT email UK
+    TEXT password "nullable PBKDF2 encoded value"
+    TEXT google_id UK "nullable"
+    TEXT github_id UK "nullable"
+    TEXT provider
+    TEXT picture "nullable"
+    TEXT role
+    BOOLEAN is_verified
+    TIMESTAMPTZ created_at
+    TIMESTAMPTZ updated_at
+  }

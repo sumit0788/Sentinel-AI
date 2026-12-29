@@ -1,0 +1,126 @@
+import { existsSync, readFileSync } from 'fs';
+import { FEATURES } from './telemetry.js';
+
+const MODELS_DIR = new URL('../../ml/models/', import.meta.url);
+const fallbackModel = JSON.parse(readFileSync(new URL('fallback_model.json', MODELS_DIR), 'utf8'));
+
+const LABELS = {
+  cpu: ['CPU', '%'],
+  ram: ['Memory', '%'],
+  disk: ['Disk', '%'],
+  temperature: ['Temperature', '°C'],
+  latency: ['Network latency', 'ms'],
+  throughput: ['Throughput', 'req/s'],
+  error_rate: ['Error rate', '%'],
+  response_time: ['Response time', 'ms'],
+  active_processes: ['Processes', ''],
+  uptime_hours: ['Uptime', 'h']
+};
+
+const sigmoid = (x) => 1 / (1 + Math.exp(-x));
+const round4 = (x) => Number(x.toFixed(4));
+
+export function readModelMetrics() {
+  return JSON.parse(readFileSync(new URL('metrics.json', MODELS_DIR), 'utf8'));
+}
+
+// Written by scripts/evaluate-forecast.mjs. Null until it has been run.
+export function readForecastMetrics() {
+  const file = new URL('forecast_metrics.json', MODELS_DIR);
+  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
+}
+
+// Backup model: a logistic regression trained on the same rows as the main
+// one. Its explanation is exact too: weight x distance from the average.
+export function predictWithFallback(metrics) {
+  const contributions = FEATURES.map((feature, i) => ({
+    feature,
+    label: LABELS[feature][0],
+    unit: LABELS[feature][1],
+    value: metrics[feature],
+    logOdds: round4(((metrics[feature] - fallbackModel.mean[i]) / fallbackModel.scale[i]) * fallbackModel.coef[i])
+  })).sort((a, b) => Math.abs(b.logOdds) - Math.abs(a.logOdds));
+  const probability = sigmoid(contributions.reduce((sum, c) => sum + c.logOdds, fallbackModel.intercept));
+
+  return {
+    probability: round4(probability),
+    riskLevel:
+      probability >= fallbackModel.criticalThreshold
+        ? 'Critical'
+        : probability >= fallbackModel.threshold
+          ? 'Warning'
+          : 'Healthy',
+    baseProbability: round4(sigmoid(fallbackModel.intercept)),
+    baseLogOdds: round4(fallbackModel.intercept),
+    contributions
+  };
+}
+
+export function createMlClient({ origin, timeoutMs = 2000, fetchImpl = fetch }) {
+  let engine = { name: 'unknown' };
+
+  function setEngine(next) {
+    if (next.name !== engine.name) console.log(`Prediction engine: ${next.name} (${next.version})`);
+    engine = next;
+  }
+
+  async function call(path, options = {}) {
+    const response = await fetchImpl(`${origin}${path}`, { ...options, signal: AbortSignal.timeout(timeoutMs) });
+    if (!response.ok) throw new Error(`ML service answered ${response.status}`);
+    return response.json();
+  }
+
+  // One request for every row, instead of one per server.
+  async function predictBatch(rows) {
+    try {
+      if (engine.name !== 'xgboost') {
+        const health = await call('/health');
+        if (health.threshold === undefined) throw new Error('ML service is an older version');
+        setEngine({
+          name: 'xgboost',
+          version: health.version,
+          threshold: health.threshold,
+          criticalThreshold: health.criticalThreshold
+        });
+      }
+      const body = await call('/predict/batch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: rows })
+      });
+      // The service may have been restarted with a newly trained model.
+      if (body.version !== engine.version) engine = { name: 'unknown' };
+      return { results: body.results, inferenceMs: body.inferenceMs };
+    } catch (_error) {
+      const started = performance.now();
+      setEngine({
+        name: 'fallback',
+        version: fallbackModel.version,
+        threshold: fallbackModel.threshold,
+        criticalThreshold: fallbackModel.criticalThreshold
+      });
+      const results = rows.map(predictWithFallback);
+      return { results, inferenceMs: Number((performance.now() - started).toFixed(2)) };
+    }
+  }
+
+  // Scores only, no reasons, for the thousand or so rows a forecast needs.
+  // Says which model answered, so a forecast is never mixed with another model's score.
+  async function predictRisk(rows) {
+    if (engine.name === 'xgboost') {
+      try {
+        const body = await call('/predict/risk', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ rows: rows.map((r) => FEATURES.map((f) => r[f])) })
+        });
+        return { risks: body.risks, by: 'xgboost' };
+      } catch (_error) {
+        // predictBatch notices and switches the engine on the next check.
+      }
+    }
+    return { risks: rows.map((r) => predictWithFallback(r).probability), by: 'fallback' };
+  }
+
+  return { predictBatch, predictRisk, getEngine: () => engine };
+}

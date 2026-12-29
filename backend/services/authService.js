@@ -86,10 +86,14 @@ export async function registerCredentialUser({ name, email, password }) {
     return { success: false, status: 409, message: 'An account already exists for this email. Sign in instead.' };
   }
 
+  // Anyone can type someone else's email here, so never attach a password to
+  // an account that was created through Google or GitHub.
+  if (existingUser) {
+    return { success: false, status: 409, message: `This email already signs in with ${existingUser.provider || 'Google or GitHub'}. Use that button instead.` };
+  }
+
   const passwordHash = hashPassword(password);
-  const user = existingUser
-    ? await updateUserPassword(existingUser.id, passwordHash)
-    : await createCredentialUser(String(name).trim(), normalizedEmail, passwordHash, 'operator');
+  const user = await createCredentialUser(String(name).trim(), normalizedEmail, passwordHash, 'operator');
 
   return { success: true, user: publicUser(user) };
 }
@@ -109,7 +113,7 @@ export async function authenticateCredentialUser({ email, password }) {
     };
   }
 
-  const allowDevelopmentRecovery = process.env.NODE_ENV !== 'production' && process.env.JWT_DEMO_RECOVERY !== 'false';
+  const allowDevelopmentRecovery = process.env.NODE_ENV !== 'production' && process.env.JWT_DEMO_RECOVERY === 'true';
 
   if (!user.password && allowDevelopmentRecovery) {
     const passwordHash = hashPassword(password);

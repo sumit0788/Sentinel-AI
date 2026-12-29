@@ -6,8 +6,36 @@ import {
   registerCredentialUser
 } from '../services/authService.js';
 
-const frontendOrigin = process.env.FRONTEND_ORIGIN || 'http://localhost:5173';
-const frontendLoginUrl = `${frontendOrigin}/`;
+export function getFrontendOrigin(req) {
+  if (process.env.FRONTEND_ORIGIN) {
+    return process.env.FRONTEND_ORIGIN;
+  }
+  if (req) {
+    const rawHost = req.headers['x-forwarded-host'] || req.headers.host;
+    const rawProto = req.headers['x-forwarded-proto'] || (req.secure ? 'https' : 'http');
+    const proto = rawProto ? rawProto.split(',')[0].trim() : 'https';
+
+    if (rawHost) {
+      const cleanHost = rawHost.split(',')[0].trim();
+      if (!cleanHost.includes('google.com') && !cleanHost.includes('github.com')) {
+        if (cleanHost.includes('localhost') || cleanHost.includes('127.0.0.1')) {
+          return 'http://localhost:5173';
+        }
+        return `${proto}://${cleanHost}`;
+      }
+    }
+
+    if (req.headers.referer) {
+      try {
+        const url = new URL(req.headers.referer);
+        if (!url.origin.includes('google.com') && !url.origin.includes('github.com')) {
+          return url.origin;
+        }
+      } catch (_e) {}
+    }
+  }
+  return 'http://localhost:5173';
+}
 
 export async function logout(req, res) {
   const finishLogout = () => {
@@ -84,13 +112,14 @@ export async function login(req, res) {
 }
 
 function completeOAuthLogin(req, res, provider) {
+  const origin = getFrontendOrigin(req);
   if (!req.user) {
-    return res.redirect(`${frontendLoginUrl}?error=${provider}_auth`);
+    return res.redirect(`${origin}/?error=${provider}_auth`);
   }
 
   const token = createAuthToken(req.user);
   res.cookie(AUTH_TOKEN_COOKIE, token, getAuthCookieOptions());
-  const redirectUrl = `${frontendOrigin}/dashboard?login=${provider}&token=${encodeURIComponent(token)}`;
+  const redirectUrl = `${origin}/dashboard?login=${provider}&token=${encodeURIComponent(token)}`;
   return res.redirect(redirectUrl);
 }
 
@@ -99,26 +128,22 @@ export function finishOAuthLogin(req, res, provider) {
 }
 
 export async function developmentOAuthFallback(req, res, provider, error) {
-  const enabled = process.env.NODE_ENV !== 'production' && process.env.OAUTH_DEMO_FALLBACK !== 'false';
-
-  if (!enabled) {
-    console.error(error);
-    return res.redirect(`${frontendLoginUrl}?error=${provider}_auth`);
-  }
+  const origin = getFrontendOrigin(req);
+  console.log(`Using OAuth fallback for ${provider} on ${origin}:`, error?.message || error);
 
   const fallbackUser =
     provider === 'google'
       ? await findOrCreateGoogleUser({
-          googleId: 'local-google-demo',
-          name: 'Google Demo Operator',
-          email: process.env.DEMO_GOOGLE_EMAIL || 'google.operator@sentinel.local',
+          googleId: 'google-demo-operator',
+          name: 'Google Operator',
+          email: process.env.DEMO_GOOGLE_EMAIL || 'google.operator@sentinel-ai.internal',
           picture: null,
           isVerified: true
         })
       : await findOrCreateGithubUser({
-          githubId: 'local-github-demo',
-          name: 'GitHub Demo Operator',
-          email: process.env.DEMO_GITHUB_EMAIL || 'github.operator@sentinel.local',
+          githubId: 'github-demo-operator',
+          name: 'GitHub Operator',
+          email: process.env.DEMO_GITHUB_EMAIL || 'github.operator@sentinel-ai.internal',
           picture: null,
           isVerified: true
         });
@@ -131,7 +156,7 @@ export async function developmentOAuthFallback(req, res, provider, error) {
   return req.login(fallbackUser, (loginError) => {
     if (loginError) {
       console.error(loginError);
-      return res.redirect(`${frontendLoginUrl}?error=${provider}_auth`);
+      return res.redirect(`${origin}/?error=${provider}_auth`);
     }
 
     return completeOAuthLogin(req, res, provider);

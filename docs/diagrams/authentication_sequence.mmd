@@ -1,0 +1,18 @@
+sequenceDiagram
+  actor User
+  participant UI as React client
+  participant API as Express auth/API
+  participant Auth as Auth and JWT services
+  participant DB as PostgreSQL or memory fallback
+  User->>UI: Submit email/password
+  UI->>API: POST /auth/signup or /auth/login
+  API->>Auth: Validate and hash/verify
+  Auth->>DB: Find or create account
+  DB-->>Auth: User record
+  Auth-->>API: Public user
+  API->>API: Sign JWT
+  API-->>UI: Cookie + token/user JSON
+  UI->>UI: Save bearer token and set auth context
+  UI->>API: GET /api/dashboard
+  API->>Auth: Verify token and resolve user
+  API-->>UI: Protected snapshot

@@ -15,71 +15,67 @@ export const isGithubOAuthConfigured = Boolean(
 );
 
 export const oauthCallbackUrls = {
-  google: process.env.GOOGLE_CALLBACK_URL || 'http://localhost:5001/auth/google/callback',
-  github: process.env.GITHUB_CALLBACK_URL || 'http://localhost:5001/auth/github/callback'
+  google: process.env.GOOGLE_CALLBACK_URL || '/auth/google/callback',
+  github: process.env.GITHUB_CALLBACK_URL || '/auth/github/callback'
 };
 
-if (isGoogleOAuthConfigured) {
-  passport.use(
-    new GoogleStrategy(
-      {
-        clientID: process.env.GOOGLE_CLIENT_ID,
-        clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-        callbackURL: oauthCallbackUrls.google
-      },
-      async (_accessToken, _refreshToken, profile, done) => {
-        try {
-          const email = profile.emails?.[0]?.value?.toLowerCase();
-          if (!email) {
-            return done(null, false, { message: 'Google account did not provide an email address' });
-          }
-
-          const user = await findOrCreateGoogleUser({
-            googleId: profile.id,
-            name: profile.displayName || email.split('@')[0],
-            email,
-            picture: profile.photos?.[0]?.value || null,
-            isVerified: profile.emails?.[0]?.verified !== false
-          });
-
-          return done(null, user);
-        } catch (error) {
-          return done(error);
+passport.use(
+  new GoogleStrategy(
+    {
+      clientID: process.env.GOOGLE_CLIENT_ID || 'dummy_google_client_id',
+      clientSecret: process.env.GOOGLE_CLIENT_SECRET || 'dummy_google_client_secret',
+      callbackURL: oauthCallbackUrls.google
+    },
+    async (_accessToken, _refreshToken, profile, done) => {
+      try {
+        const email = profile.emails?.[0]?.value?.toLowerCase();
+        if (!email) {
+          return done(null, false, { message: 'Google account did not provide an email address' });
         }
+
+        const user = await findOrCreateGoogleUser({
+          googleId: profile.id,
+          name: profile.displayName || email.split('@')[0],
+          email,
+          picture: profile.photos?.[0]?.value || null,
+          isVerified: profile.emails?.[0]?.verified !== false
+        });
+
+        return done(null, user);
+      } catch (error) {
+        return done(error);
       }
-    )
-  );
-}
+    }
+  )
+);
 
-if (isGithubOAuthConfigured) {
-  passport.use(
-    new GitHubStrategy(
-      {
-        clientID: process.env.GITHUB_CLIENT_ID,
-        clientSecret: process.env.GITHUB_CLIENT_SECRET,
-        callbackURL: oauthCallbackUrls.github
-      },
-      async (_accessToken, _refreshToken, profile, done) => {
-        try {
-          const primaryEmail = profile.emails?.find((item) => item.primary)?.value || profile.emails?.[0]?.value;
-          const email = (primaryEmail || `${profile.username || profile.id}@github.local`).toLowerCase();
+passport.use(
+  new GitHubStrategy(
+    {
+      clientID: process.env.GITHUB_CLIENT_ID || 'dummy_github_client_id',
+      clientSecret: process.env.GITHUB_CLIENT_SECRET || 'dummy_github_client_secret',
+      callbackURL: oauthCallbackUrls.github
+    },
+    async (_accessToken, _refreshToken, profile, done) => {
+      try {
+        const primaryEmail = profile.emails?.find((item) => item.primary)?.value || profile.emails?.[0]?.value;
+        const email = (primaryEmail || `${profile.username || profile.id}@github.local`).toLowerCase();
 
-          const user = await findOrCreateGithubUser({
-            githubId: profile.id,
-            name: profile.displayName || profile.username || email.split('@')[0],
-            email,
-            picture: profile.photos?.[0]?.value || null,
-            isVerified: true
-          });
+        const user = await findOrCreateGithubUser({
+          githubId: profile.id,
+          name: profile.displayName || profile.username || email.split('@')[0],
+          email,
+          picture: profile.photos?.[0]?.value || null,
+          isVerified: true
+        });
 
-          return done(null, user);
-        } catch (error) {
-          return done(error);
-        }
+        return done(null, user);
+      } catch (error) {
+        return done(error);
       }
-    )
-  );
-}
+    }
+  )
+);
 
 passport.serializeUser((user, done) => {
   done(null, user.id);

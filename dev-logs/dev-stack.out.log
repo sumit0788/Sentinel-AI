@@ -1,0 +1,86 @@
+
+> sentinel-ai-monorepo@1.0.0 dev
+> concurrently "npm run dev:ml" "npm run dev --prefix backend" "npm run dev --prefix frontend"
+
+[1] 
+[1] > sentinel-ai-backend@1.0.0 dev
+[1] > node --watch server.js
+[1] 
+[0] 
+[0] > sentinel-ai-monorepo@1.0.0 dev:ml
+[0] > node scripts/start-ml.mjs
+[0] 
+[2] 
+[2] > sentinel-ai-frontend@1.0.0 dev
+[2] > vite --host 127.0.0.1 --port 5173
+[2] 
+[0] Sentinel AI ML service already running on http://localhost:8000
+[0] npm run dev:ml exited with code 0
+[1] ◇ injected env (11) from .env // tip: ⌘ enable debugging { debug: true }
+[1] ◇ injected env (0) from .env // tip: ⌘ suppress logs { quiet: true }
+[2] [31merror when starting dev server:
+[2] Error: listen EACCES: permission denied 127.0.0.1:5173
+[2]     at Server.setupListenHandle [as _listen2] (node:net:1918:21)
+[2]     at listenInCluster (node:net:1997:12)
+[2]     at node:net:2206:7
+[2]     at process.processTicksAndRejections (node:internal/process/task_queues:89:21)[39m
+[1] ◇ injected env (0) from .env // tip: ⌁ auth for agents [www.vestauth.com]
+[2] npm run dev --prefix frontend exited with code 1
+[1] Sentinel AI ML service ready on http://localhost:8000
+[1] Port 5001 is already in use. If backend is already running, no need to start it again.
+[1] Completed running 'server.js'. Waiting for file changes before restarting...
+[1] Restarting 'server.js'
+[1] ◇ injected env (11) from .env // tip: ⌁ auth for agents [www.vestauth.com]
+[1] ◇ injected env (0) from .env // tip: ⌘ override existing { override: true }
+[1] ◇ injected env (0) from .env // tip: ⌘ custom filepath { path: '/custom/path/.env' }
+[1] Sentinel AI ML service ready on http://localhost:8000
+[1] Sentinel AI API running on http://localhost:5001
+[1] Restarting 'server.js'
+[1] ◇ injected env (11) from .env // tip: ⌁ auth for agents [www.vestauth.com]
+[1] ◇ injected env (0) from .env // tip: ⌘ override existing { override: true }
+[1] ◇ injected env (0) from .env // tip: ⌘ multiple files { path: ['.env.local', '.env'] }
+[1] Sentinel AI ML service ready on http://localhost:8000
+[1] node:internal/deps/undici/undici:16416
+[1]       Error.captureStackTrace(err);
+[1]             ^
+[1] 
+[1] TypeError: fetch failed
+[1]     at node:internal/deps/undici/undici:16416:13
+[1]     at process.processTicksAndRejections (node:internal/process/task_queues:103:5)
+[1]     at async fetchJsonWithTimeout (file:///E:/aiml%20project/backend/server.js:180:22)
+[1]     at async predictFailure (file:///E:/aiml%20project/backend/server.js:394:22)
+[1]     at async file:///E:/aiml%20project/backend/server.js:476:26
+[1]     at async Promise.all (index 2)
+[1]     at async refreshServerState (file:///E:/aiml%20project/backend/server.js:454:17)
+[1]     at async initializeServerState (file:///E:/aiml%20project/backend/server.js:520:3)
+[1]     at async file:///E:/aiml%20project/backend/server.js:660:1 {
+[1]   [cause]: AggregateError [ECONNREFUSED]: 
+[1]       at internalConnectMultiple (node:net:1134:18)
+[1]       at afterConnectMultiple (node:net:1715:7) {
+[1]     code: 'ECONNREFUSED',
+[1]     [errors]: [
+[1]       Error: connect ECONNREFUSED ::1:8000
+[1]           at createConnectionError (node:net:1678:14)
+[1]           at afterConnectMultiple (node:net:1708:16) {
+[1]         errno: -4078,
+[1]         code: 'ECONNREFUSED',
+[1]         syscall: 'connect',
+[1]         address: '::1',
+[1]         port: 8000
+[1]       },
+[1]       Error: connect ECONNREFUSED 127.0.0.1:8000
+[1]           at createConnectionError (node:net:1678:14)
+[1]           at afterConnectMultiple (node:net:1708:16) {
+[1]         errno: -4078,
+[1]         code: 'ECONNREFUSED',
+[1]         syscall: 'connect',
+[1]         address: '127.0.0.1',
+[1]         port: 8000
+[1]       }
+[1]     ]
+[1]   }
+[1] }
+[1] 
+[1] Node.js v24.13.1
+[1] Assertion failed: !(handle->flags & UV_HANDLE_CLOSING), file src\win\async.c, line 76
+[1] Failed running 'server.js'. Waiting for file changes before restarting...

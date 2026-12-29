@@ -5,7 +5,13 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
-    host: '0.0.0.0',
-    strictPort: true
+    host: '127.0.0.1',
+    strictPort: false,
+    proxy: {
+      '/api': { target: 'http://localhost:5001', changeOrigin: true },
+      '/auth': { target: 'http://localhost:5001', changeOrigin: true },
+      '/health': { target: 'http://localhost:5001', changeOrigin: true },
+      '/socket.io': { target: 'http://localhost:5001', ws: true }
+    }
   }
 });

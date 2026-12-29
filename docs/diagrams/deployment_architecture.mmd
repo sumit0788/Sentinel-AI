@@ -1,0 +1,21 @@
+flowchart TB
+  Browser[Operator browser]
+  subgraph Local[Local development: npm run dev]
+    Vite[Vite / React :5173]
+    Express[Express + Socket.IO :5001]
+    FastAPI[Uvicorn / FastAPI :8000]
+    Pg[(PostgreSQL :5432 optional)]
+    Memory[(In-process user fallback and fleet state)]
+    Vite <-->|REST + Socket.IO| Express
+    Express --> FastAPI
+    Express --> Pg
+    Express -. DB error .-> Memory
+  end
+  Browser --> Vite
+  subgraph ConfiguredVercel[Configured Vercel path; live status not verified]
+    Static[Static frontend build]
+    Function[api/index.js → Express function]
+  end
+  Browser -. configured HTTP routing .-> Static
+  Browser -. /api, /auth, /health rewrites .-> Function
+  Function -. ML endpoint must be separately available .-> FastAPI

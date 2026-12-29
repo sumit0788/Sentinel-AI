@@ -1,23 +1,24 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { lazy, useEffect } from 'react';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import ProtectedRoute from './ProtectedRoute';
-import Dashboard from './pages/Dashboard';
+import Layout from './components/Layout.jsx';
+import Landing from './pages/Landing.jsx';
 import Login from './pages/Login';
 import { useAuth } from './hooks/useAuth';
 
-function HomeRoute() {
+const Live = lazy(() => import('./pages/Live.jsx'));
+const Lab = lazy(() => import('./pages/Lab.jsx'));
+const Forecast = lazy(() => import('./pages/Forecast.jsx'));
+const Decisions = lazy(() => import('./pages/Decisions.jsx'));
+const Parameters = lazy(() => import('./pages/Parameters.jsx'));
+const Model = lazy(() => import('./pages/Model.jsx'));
+const How = lazy(() => import('./pages/How.jsx'));
+
+function LoginRoute() {
   const { user, loading } = useAuth();
 
   if (loading) {
-    return (
-      <main className="min-h-screen bg-[#060b18] text-slate-100">
-        <div className="flex min-h-screen items-center justify-center">
-          <div className="rounded-[2rem] border border-cyan-300/20 bg-slate-950/60 px-8 py-6 text-center shadow-[0_24px_80px_rgba(8,30,79,0.45)] backdrop-blur-[24px]">
-            <h1 className="text-2xl font-semibold text-white">Sentinel AI</h1>
-            <p className="mt-2 text-sm text-cyan-100">Loading workspace...</p>
-          </div>
-        </div>
-      </main>
-    );
+    return <main className="loading">Loading Sentinel…</main>;
   }
 
   if (user) {
@@ -28,18 +29,22 @@ function HomeRoute() {
 }
 
 export default function AppRoutes() {
+  const { pathname } = useLocation();
+  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
+
   return (
     <Routes>
-      <Route path="/" element={<HomeRoute />} />
-      <Route path="/login" element={<Navigate to="/" replace />} />
-      <Route
-        path="/dashboard"
-        element={
-          <ProtectedRoute>
-            <Dashboard />
-          </ProtectedRoute>
-        }
-      />
+      <Route path="/" element={<Landing />} />
+      <Route path="/login" element={<LoginRoute />} />
+      <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
+        <Route path="/dashboard" element={<Live />} />
+        <Route path="/forecast" element={<Forecast />} />
+        <Route path="/decisions" element={<Decisions />} />
+        <Route path="/parameters" element={<Parameters />} />
+        <Route path="/lab" element={<Lab />} />
+        <Route path="/model" element={<Model />} />
+        <Route path="/how" element={<How />} />
+      </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

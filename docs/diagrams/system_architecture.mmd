@@ -1,0 +1,14 @@
+flowchart LR
+  U[Operator browser] --> FE[React 18 SPA / Vite]
+  FE -->|REST + cookie / Bearer JWT| BE[Express API]
+  FE <-->|Socket.IO / JWT handshake| RT[Socket.IO]
+  BE --> AUTH[Auth routes, JWT, Passport]
+  AUTH --> DB[(PostgreSQL users)]
+  AUTH -. DB error .-> MEM[(In-memory user fallback)]
+  BE --> STATE[(In-memory fleet, alerts, reports)]
+  BE -->|POST /predict| ML[FastAPI]
+  ML --> MODEL[Serialized estimator + scaler]
+  BE -. ML error / timeout .-> JS[JavaScript fallback]
+  RT -->|telemetryUpdate| FE
+  IDP[Google / GitHub] <-->|OAuth| AUTH
+  V[Vercel rewrites configured; live deployment unverified] -. HTTP entry .-> BE

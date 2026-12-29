@@ -1,0 +1,21 @@
+sequenceDiagram
+  participant Timer as Express timer (5 s)
+  participant State as In-memory fleet
+  participant ML as FastAPI
+  participant Fallback as JS predictor
+  participant Socket as Socket.IO
+  participant UI as Dashboard
+  Timer->>State: Fluctuate current metrics
+  loop Each server
+    State->>ML: POST feature vector (3.5 s timeout)
+    alt ML responds
+      ML-->>State: probability + enrichment
+    else ML error/timeout
+      State->>Fallback: Calculate fallback prediction
+      Fallback-->>State: fallback result
+    end
+  end
+  State->>State: Rebuild alerts, reports and summary
+  State->>Socket: Emit telemetryUpdate
+  Socket-->>UI: Snapshot event
+  UI->>UI: Update React state and charts

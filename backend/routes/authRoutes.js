@@ -1,9 +1,8 @@
 import express from 'express';
 import passport from 'passport';
-import { isGithubOAuthConfigured, isGoogleOAuthConfigured } from '../config/passport.js';
 import {
-  developmentOAuthFallback,
   finishOAuthLogin,
+  getFrontendOrigin,
   githubCallback,
   googleCallback,
   login,
@@ -14,22 +13,13 @@ import {
 import { authenticate } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
-const frontendOrigin = process.env.FRONTEND_ORIGIN || 'http://localhost:5173';
-const frontendLoginUrl = `${frontendOrigin}/`;
 
 function oauthCallback(provider) {
   return (req, res, next) => {
-    passport.authenticate(provider, { session: true }, async (error, user) => {
-      if (error) {
-        try {
-          return await developmentOAuthFallback(req, res, provider, error);
-        } catch (fallbackError) {
-          return next(fallbackError);
-        }
-      }
-
-      if (!user) {
-        return res.redirect(`${frontendLoginUrl}?error=${provider}_auth`);
+    const origin = getFrontendOrigin(req);
+    passport.authenticate(provider, { session: true }, (error, user) => {
+      if (error || !user) {
+        return res.redirect(`${origin}/?error=${provider}_auth`);
       }
 
       return req.login(user, (loginError) => {
@@ -49,43 +39,14 @@ router.post('/login', login);
 router.post('/logout', logout);
 
 router.get('/google', (req, res, next) => {
-  if (!isGoogleOAuthConfigured) {
-    return res.redirect(`${frontendLoginUrl}?error=google_not_configured`);
-  }
-
   return passport.authenticate('google', { scope: ['profile', 'email'] })(req, res, next);
 });
 
 router.get('/github', (req, res, next) => {
-  if (!isGithubOAuthConfigured) {
-    return res.redirect(`${frontendLoginUrl}?error=github_not_configured`);
-  }
-
   return passport.authenticate('github', { scope: ['user:email'] })(req, res, next);
 });
 
-router.get(
-  '/google/callback',
-  (req, res, next) => {
-    if (!isGoogleOAuthConfigured) {
-      return res.redirect(`${frontendLoginUrl}?error=google_not_configured`);
-    }
-
-    return oauthCallback('google')(req, res, next);
-  },
-  googleCallback
-);
-
-router.get(
-  '/github/callback',
-  (req, res, next) => {
-    if (!isGithubOAuthConfigured) {
-      return res.redirect(`${frontendLoginUrl}?error=github_not_configured`);
-    }
-
-    return oauthCallback('github')(req, res, next);
-  },
-  githubCallback
-);
+router.get('/google/callback', oauthCallback('google'), googleCallback);
+router.get('/github/callback', oauthCallback('github'), githubCallback);
 
 export default router;

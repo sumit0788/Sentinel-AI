@@ -1,0 +1,12 @@
+flowchart LR
+  OP[Operator] --> UI[1 React UI + AuthContext]
+  UI -->|REST| API[2 Express API]
+  UI <-->|Socket.IO telemetryUpdate| SOCKET[3 Socket gateway]
+  API --> AUTH[4 Auth, JWT, Passport]
+  AUTH --> USERS[(User repository)]
+  API --> FLEET[(In-memory fleet state)]
+  FLEET -->|features| ML[5 FastAPI inference]
+  ML -->|prediction| FLEET
+  API -. ML failure .-> JS[JS fallback predictor]
+  JS --> FLEET
+  FLEET --> SOCKET --> UI

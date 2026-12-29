@@ -1,0 +1,15 @@
+flowchart LR
+  CSV[100k synthetic telemetry rows] --> GEN[Rule-based failure score + stochastic label]
+  GEN --> SPLIT[Stratified 80/20 split]
+  SPLIT --> SCALE[StandardScaler fit on train]
+  SCALE --> TRAIN[Logistic Regression / Random Forest / XGBoost]
+  TRAIN --> SELECT[Select by held-out ROC-AUC]
+  SELECT --> ART[Joblib bundle: model, scaler, feature order]
+  INPUT[Scenario or profile metrics] --> MAP[Express field mapping]
+  MAP --> VALID[FastAPI Pydantic validation]
+  VALID --> TRANSFORM[Stored scaler transform]
+  TRANSFORM --> PRED[predict_proba]
+  PRED --> ENRICH[Risk bands + heuristic cause/action/confidence/downtime]
+  ENRICH --> OUT[Express state/response → dashboard]
+  MAP -. service unavailable .-> FALLBACK[JS synthetic logistic + operational risk blend]
+  FALLBACK --> OUT

@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sentinel AI - Project Presentation</title>
+  <style>
+    :root {
+      --bg: #070d1e;
+      --card-bg: rgba(13, 24, 49, 0.85);
+      --accent: #00f2fe;
+      --accent-alt: #4facfe;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --border: rgba(0, 242, 254, 0.25);
+    }
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: radial-gradient(circle at 50% 20%, #0d1e3d 0%, var(--bg) 80%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .slide-container {
+      width: 90vw;
+      max-width: 1080px;
+      height: 80vh;
+      max-height: 640px;
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 40px 50px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7), inset 0 0 30px rgba(0, 242, 254, 0.05);
+      backdrop-filter: blur(16px);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .slide {
+      display: none;
+      flex-direction: column;
+      height: 100%;
+      animation: fadeIn 0.4s ease-out;
+    }
+    .slide.active {
+      display: flex;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .badge {
+      display: inline-block;
+      align-self: flex-start;
+      padding: 4px 14px;
+      background: rgba(0, 242, 254, 0.12);
+      border: 1px solid rgba(0, 242, 254, 0.4);
+      color: var(--accent);
+      border-radius: 50px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+    h1.title {
+      font-size: 2.6rem;
+      font-weight: 800;
+      background: linear-gradient(135deg, #ffffff 30%, var(--accent) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 8px;
+    }
+    h2.slide-heading {
+      font-size: 1.8rem;
+      font-weight: 700;
+      color: #ffffff;
+      margin-bottom: 6px;
+    }
+    p.subtitle {
+      color: var(--text-muted);
+      font-size: 1.05rem;
+      margin-bottom: 24px;
+    }
+    .content-box {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 16px;
+    }
+    ul.points {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    ul.points li {
+      position: relative;
+      padding-left: 28px;
+      font-size: 1.05rem;
+      line-height: 1.5;
+      color: #e2e8f0;
+    }
+    ul.points li::before {
+      content: "▹";
+      position: absolute;
+      left: 0;
+      top: 0;
+      color: var(--accent);
+      font-size: 1.3rem;
+      line-height: 1;
+    }
+    .highlight {
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+    .card {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 16px 20px;
+    }
+    .card h3 {
+      font-size: 1.1rem;
+      color: var(--accent);
+      margin-bottom: 8px;
+    }
+    .card p {
+      font-size: 0.95rem;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+    .speaker-notes {
+      margin-top: 16px;
+      background: rgba(0, 0, 0, 0.4);
+      border-left: 3px solid var(--accent);
+      padding: 10px 16px;
+      border-radius: 0 8px 8px 0;
+      font-size: 0.85rem;
+      color: #cbd5e1;
+      font-style: italic;
+    }
+    .speaker-notes strong {
+      color: var(--accent);
+      font-style: normal;
+    }
+    .footer-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      padding-top: 14px;
+      margin-top: 10px;
+    }
+    .counter {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+    .controls {
+      display: flex;
+      gap: 10px;
+    }
+    button.btn {
+      background: rgba(0, 242, 254, 0.15);
+      border: 1px solid rgba(0, 242, 254, 0.4);
+      color: #ffffff;
+      padding: 8px 18px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.85rem;
+      transition: all 0.2s ease;
+    }
+    button.btn:hover {
+      background: var(--accent);
+      color: #070d1e;
+      border-color: var(--accent);
+    }
+    .kbd-hint {
+      position: absolute;
+      bottom: -32px;
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+
+  <div class="slide-container">
+
+    <!-- Slide 1: Title -->
+    <div class="slide active">
+      <span class="badge">Project Presentation</span>
+      <h1 class="title">SENTINEL AI</h1>
+      <p class="subtitle">Predictive Infrastructure Reliability Intelligence & Outage Prevention</p>
+      <div class="content-box">
+        <div class="grid-2">
+          <div class="card">
+            <h3>🎯 Objective</h3>
+            <p>Predicting server and hardware failure before downtime occurs using real-time telemetry streaming and machine learning classification.</p>
+          </div>
+          <div class="card">
+            <h3>🛠️ Core Tech Stack</h3>
+            <p>React 18, Node.js Express, Python FastAPI, Socket.IO, Scikit-Learn, XGBoost, PostgreSQL, Tailwind CSS.</p>
+          </div>
+        </div>
+        <div class="speaker-notes">
+          <strong>🎙️ What to say:</strong> "Good morning teachers and panel members. Today I am presenting Sentinel AI, a full-stack platform that continuously monitors cloud infrastructure and predicts server crashes before outages disrupt business operations."
+        </div>
+      </div>
+    </div>
+
+    <!-- Slide 2: Problem Statement -->
+    <div class="slide">
+      <span class="badge">Problem Statement</span>
+      <h2 class="slide-heading">The High Cost of Reactive Monitoring</h2>
+      <p class="subtitle">Why traditional DevOps and server monitoring tools fail</p>
+      <div class="content-box">
+        <ul class="points">
+          <li><strong>Costly Unplanned Downtime:</strong> Enterprise outages cost thousands of dollars per minute in lost revenue and SLA penalties.</li>
+          <li><strong>Reactive vs. Proactive:</strong> Traditional threshold alarms notify engineers <em>after</em> a server has already locked up or crashed.</li>
+          <li><strong>Alert Fatigue:</strong> Operators receive hundreds of disjointed metric spikes without understanding the compound root cause.</li>
+          <li><strong>Prolonged Triage:</strong> Manually diagnosing whether CPU saturation, thermal throttling, or a memory leak caused the issue takes valuable time.</li>
+        </ul>
+        <div class="speaker-notes">
+          <strong>🎙️ What to say:</strong> "Most legacy systems trigger alerts only when an outage has already started. This forces teams into costly emergency firefighting. Sentinel AI shifts the paradigm from reactive troubleshooting to pre-emptive prevention."
+        </div>
+      </div>
+    </div>
+
+    <!-- Slide 3: Proposed Solution -->
+    <div class="slide">
+      <span class="badge">Proposed Solution</span>
+      <h2 class="slide-heading">Sentinel AI: Predictive Intelligence</h2>
+      <p class="subtitle">Intelligent failure prevention, health scoring, and actionable remediation</p>
+      <div class="content-box">
+        <div class="grid-2">
+          <div class="card">
+            <h3>⚡ Live Ingestion & Inference</h3>
+            <p>Continuous collection of 11 multi-dimensional telemetry metrics streamed through a real-time ML inference pipeline.</p>
+          </div>
+          <div class="card">
+            <h3>🧠 Risk Stratification</h3>
+            <p>Dynamic classification into <strong>Healthy</strong>, <strong>Watch</strong>, <strong>Warning</strong>, <strong>High Risk</strong>, and <strong>Critical Alert</strong>.</p>
+          </div>
+          <div class="card">
+            <h3>🔍 Root Cause Diagnostics</h3>
+            <p>Explains failure probability with weighted feature attributions (e.g. CPU saturation, thermal throttling).</p>
+          </div>
+          <div class="card">
+            <h3>🛠️ Operator Recommendations</h3>
+            <p>Prescribes instant corrective measures (e.g. 'Scale pod instances', 'Flush memory buffers') to avert downtime.</p>
+          </div>
+        </div>
+        <div class="speaker-notes">
+          <strong>🎙️ What to say:</strong> "Sentinel AI analyzes 11 telemetry features simultaneously. Instead of just displaying graphs, it outputs a failure probability, highlights the exact bottleneck, and tells the operator what action to take."
+        </div>
+      </div>
+    </div>
+
+    <!-- Slide 4: System Architecture -->
+    <div class="slide">
+      <span class="badge">System Architecture</span>
+      <h2 class="slide-heading">3-Tier Microservices Monorepo</h2>
+      <p class="subtitle">Decoupled design ensuring speed, real-time connectivity, and ML throughput</p>
+      <div class="content-box">
+        <ul class="points">
+          <li><strong>Frontend Tier (Port 5173 / React 18 + Vite):</strong> Real-time command-center dashboard, Recharts interactive data visualizers, and Three.js 3D core visuals.</li>
+          <li><strong>Backend Tier (Port 5001 / Node.js + Express):</strong> Non-blocking event loop managing REST endpoints, Passport.js OAuth, and Socket.IO real-time bi-directional telemetry broadcast.</li>
+          <li><strong>Machine Learning Tier (Port 8000 / Python FastAPI):</strong> Dedicated high-performance ML inference microservice serving predictions from trained <code>model.pkl</code>.</li>
+          <li><strong>Resilient Storage:</strong> PostgreSQL for persistent users with automated in-memory repository fallback.</li>
+        </ul>
+        <div class="speaker-notes">
+          <strong>🎙️ What to say:</strong> "We decoupled the system into 3 tiers: Node.js handles high-concurrency WebSocket connections efficiently, while Python FastAPI handles intensive ML computation. This ensures the dashboard remains fast and responsive."
+        </div>
+      </div>
+    </div>
+
+    <!-- Slide 5: Machine Learning Pipeline -->
+    <div class="slide">
+      <span class="badge">Machine Learning Pipeline</span>
+      <h2 class="slide-heading">Dataset & Preprocessing Architecture</h2>
+      <p class="subtitle">100,000 telemetry samples across 11 multi-dimensional features</p>
+      <div class="content-box">
+        <ul class="points">
+          <li><strong>11 Feature Inputs:</strong> <code>cpu</code>, <code>ram</code>, <code>disk</code>, <code>temperature</code>, <code>latency</code>, <code>throughput</code>, <code>error_rate</code>, <code>response_time</code>, <code>active_processes</code>, <code>uptime_hours</code>, and <code>health_score</code>.</li>
+          <li><strong>Target Label:</strong> Binary classification (<code>failure: 0 = Healthy, 1 = Outage</code>).</li>
+          <li><strong>Feature Normalization:</strong> Applied <strong>StandardScaler</strong> ($z = (x - \mu) / \sigma$) to eliminate scale bias between percentage metrics (CPU 0-100%) and latency metrics (0-500ms).</li>
+          <li><strong>Cleaning Pipeline:</strong> Outlier clipping and median statistical imputation for data integrity.</li>
+        </ul>
+        <div class="speaker-notes">
+          <strong>🎙️ What to say:</strong> "Because metrics like latency and CPU operate on different scales, feature scaling using StandardScaler was critical. It centers all features with zero mean and unit variance so no single metric unfairly dominates the model."
+        </div>
+      </div>
+    </div>
+
+    <!-- Slide 6: Model Evaluation -->
+    <div class="slide">
+      <span class="badge">Model Evaluation</span>
+      <h2 class="slide-heading">Benchmarking & Model Selection</h2>
+      <p class="subtitle">Comparing algorithms on ROC-AUC, precision, and inference latency</p>
+      <div class="content-box">
+        <div class="grid-2">
+          <div class="card">
+            <h3>🌲 Random Forest & XGBoost</h3>
+            <p><strong>Top Performers:</strong> Captured complex multi-variable interactions (e.g. high temperature causing throttling only when error rates escalate).</p>
+          </div>
+          <div class="card">
+            <h3>📈 Logistic Regression</h3>
+            <p><strong>Baseline:</strong> Fast linear boundary benchmark, but limited in modeling non-linear hardware failure thresholds.</p>
+          </div>
+          <div class="card">
+            <h3>⚡ 15ms Inference Speed</h3>
+            <p>Exported serialized model using <code>joblib</code>; served via asynchronous FastAPI endpoints.</p>
+          </div>
+          <div class="card">
+            <h3>🎯 High ROC-AUC</h3>
+            <p>Proven discriminative power in separating true critical hardware failure from transient workload spikes.</p>
+          </div>
+        </div>
+        <div class="speaker-notes">
+          <strong>🎙️ What to say:</strong> "Tree-based ensemble models like Random Forest and XGBoost performed best because hardware failure is non-linear. The winning model was saved to model.pkl and yields inference latencies under 15 milliseconds."
+        </div>
+      </div>
+    </div>
+
+    <!-- Slide 7: Real-Time Engine -->
+    <div class="slide">
+      <span class="badge">Real-Time Streaming</span>
+      <h2 class="slide-heading">Socket.IO WebSockets vs. REST Polling</h2>
+      <p class="subtitle">Instantaneous bi-directional communication with zero HTTP polling overhead</p>
+      <div class="content-box">
+        <ul class="points">
+          <li><strong>Persistent TCP Connection:</strong> Single handshake eliminates repetitive HTTP header round-trips.</li>
+          <li><strong>Authenticated Handshake:</strong> Socket.IO handshake strictly validates JWT bearer tokens before permitting event subscriptions.</li>
+          <li><strong>5-Second Telemetry Heartbeat:</strong> Node.js backend refreshes server fleet states and broadcasts <code>telemetryUpdate</code> event payloads.</li>
+          <li><strong>Instant Client Re-render:</strong> React state immediately reflects failure probabilities and warning signals.</li>
+        </ul>
+        <div class="speaker-notes">
+          <strong>🎙️ What to say:</strong> "Instead of having browsers constantly ask the server for updates via HTTP polling, Socket.IO maintains an open TCP socket. Every 5 seconds, refreshed telemetry and ML predictions are pushed directly to all active dashboards."
+        </div>
+      </div>
+    </div>
+
+    <!-- Slide 8: Security & Auth -->
+    <div class="slide">
+      <span class="badge">Security Architecture</span>
+      <h2 class="slide-heading">Enterprise Authentication & Data Security</h2>
+      <p class="subtitle">Dual authentication, cryptographic hashing, and stateless token guards</p>
+      <div class="content-box">
+        <ul class="points">
+          <li><strong>PBKDF2-SHA256 Password Hashing:</strong> Passwords are never stored in cleartext; secured with unique salts and 1,000 iterations to block rainbow-table attacks.</li>
+          <li><strong>OAuth 2.0 Integration:</strong> Social single sign-on with Google & GitHub powered by Passport.js strategies.</li>
+          <li><strong>Stateless JWT Sessions:</strong> Cryptographically signed tokens with a 7-day expiration containing user credentials.</li>
+          <li><strong>HTTP-Only Cookie Storage:</strong> Tokens are stored in secure HTTP-Only cookies to protect against Cross-Site Scripting (XSS) attacks.</li>
+        </ul>
+        <div class="speaker-notes">
+          <strong>🎙️ What to say:</strong> "We built security from the ground up: passwords are encrypted with PBKDF2 with SHA-256, sessions use signed JWTs stored in HTTP-Only cookies to prevent script injection, and OAuth 2.0 allows frictionless Google and GitHub login."
+        </div>
+      </div>
+    </div>
+
+    <!-- Slide 9: Operator Dashboard -->
+    <div class="slide">
+      <span class="badge">Operator Dashboard</span>
+      <h2 class="slide-heading">Command Center & Observability Features</h2>
+      <p class="subtitle">Modern DevOps dashboard built for rapid incident response</p>
+      <div class="content-box">
+        <div class="grid-2">
+          <div class="card">
+            <h3>🖥️ Digital Twin Card</h3>
+            <p>Detailed telemetry view of any selected node, including active process count, uptime hours, and memory status.</p>
+          </div>
+          <div class="card">
+            <h3>📡 Threat Radar Panel</h3>
+            <p>Real-time visual radar indicating fleet anomaly vectors, severity counts, and degraded server alerts.</p>
+          </div>
+          <div class="card">
+            <h3>📜 Automated Incident Log</h3>
+            <p>Typewriter-style stream detailing incident timelines, affected nodes, and severity levels.</p>
+          </div>
+          <div class="card">
+            <h3>📄 PDF Report Export</h3>
+            <p>One-click generation of audit-ready reliability and incident reports for post-mortem team reviews.</p>
+          </div>
+        </div>
+        <div class="speaker-notes">
+          <strong>🎙️ What to say:</strong> "The frontend provides a complete command center. Operators can inspect the Digital Twin of any server, review the live Threat Radar, read the incident feed, and download PDF reliability reports."
+        </div>
+      </div>
+    </div>
+
+    <!-- Slide 10: Scenario Lab -->
+    <div class="slide">
+      <span class="badge">Interactive Simulation</span>
+      <h2 class="slide-heading">Scenario Lab & Root-Cause Explainability</h2>
+      <p class="subtitle">Live 'What-If' hardware stress testing and transparent AI attribution</p>
+      <div class="content-box">
+        <ul class="points">
+          <li><strong>Interactive Stress Simulation:</strong> Operators can manipulate sliders for CPU load, RAM pressure, and error bursts to test system resilience.</li>
+          <li><strong>Real-Time Re-Inference:</strong> Instant recalculation of failure risk and estimated downtime as sliders adjust.</li>
+          <li><strong>Explainable AI (XAI):</strong> Avoids 'black-box' opacity by returning weighted feature scores explaining <em>why</em> risk increased.</li>
+          <li><strong>Actionable Operator Guidance:</strong> Automatically prescribes direct remediation steps (e.g. 'Flush memory buffers', 'Drain network traffic').</li>
+        </ul>
+        <div class="speaker-notes">
+          <strong>🎙️ What to say:</strong> "The Scenario Lab lets us demonstrate the AI live. By adjusting CPU or error rate sliders, the model recalculates failure risk in real time and explains exactly which feature pushed the node into a critical state."
+        </div>
+      </div>
+    </div>
+
+    <!-- Slide 11: Deployment -->
+    <div class="slide">
+      <span class="badge">Cloud Deployment</span>
+      <h2 class="slide-heading">Vercel Deployment & Fallback Architecture</h2>
+      <p class="subtitle">Serverless distribution with high-availability ML failover</p>
+      <div class="content-box">
+        <ul class="points">
+          <li><strong>Global Edge Hosting:</strong> React frontend assets compiled via Vite and served from Vercel's global CDN.</li>
+          <li><strong>Serverless API Layer:</strong> Express backend routes dynamically mounted as serverless functions via <code>api/index.js</code> and <code>vercel.json</code>.</li>
+          <li><strong>In-Memory JS Fallback:</strong> If an external Python ML service is unreachable, Node.js automatically uses an internal mathematical scoring model (<code>predictFailureJS</code>), guaranteeing 100% uptime.</li>
+        </ul>
+        <div class="speaker-notes">
+          <strong>🎙️ What to say:</strong> "For deployment, the app is configured for Vercel. Even if an external Python API experiences downtime, our Node backend contains an internal JS fallback engine so the application never crashes."
+        </div>
+      </div>
+    </div>
+
+    <!-- Slide 12: Future Scope -->
+    <div class="slide">
+      <span class="badge">Future Scope</span>
+      <h2 class="slide-heading">Future Roadmap & Next Steps</h2>
+      <p class="subtitle">Advancing from predictive alerts to autonomous self-healing cloud infrastructure</p>
+      <div class="content-box">
+        <div class="grid-2">
+          <div class="card">
+            <h3>🤖 Autonomous Self-Healing</h3>
+            <p>Direct integration with Kubernetes (K8s) operators to automatically restart pods, drain nodes, or scale clusters when risk > 90%.</p>
+          </div>
+          <div class="card">
+            <h3>⏳ Deep Learning Time-Series</h3>
+            <p>Implementing LSTM / Transformer networks to forecast hardware anomalies hours into the future.</p>
+          </div>
+          <div class="card">
+            <h3>🔌 Prometheus & Cloud Integrations</h3>
+            <p>Plug-and-play collectors for AWS CloudWatch, GCP Monitoring, and native Prometheus telemetry exporters.</p>
+          </div>
+          <div class="card">
+            <h3>📱 PagerDuty & Slack Webhooks</h3>
+            <p>Instant push notifications and incident collaboration directly in operational team channels.</p>
+          </div>
+        </div>
+        <div class="speaker-notes">
+          <strong>🎙️ What to say:</strong> "In the future, Sentinel AI will transition from advisory alerts to automated self-healing by triggering Kubernetes scaling webhooks. We also plan to integrate live Prometheus exporters and deep-learning LSTM models."
+        </div>
+      </div>
+    </div>
+
+    <!-- Slide 13: Conclusion -->
+    <div class="slide">
+      <span class="badge">Conclusion</span>
+      <h1 class="title">Thank You!</h1>
+      <p class="subtitle">Sentinel AI - Predictive Infrastructure Reliability Intelligence</p>
+      <div class="content-box">
+        <ul class="points">
+          <li>✅ Solved reactive downtime through <strong>pre-emptive ML failure prediction</strong>.</li>
+          <li>✅ Built an end-to-end 3-tier microservice architecture with React, Node.js, and Python.</li>
+          <li>✅ Real-time telemetry streaming via WebSockets with explainable root-cause diagnosis.</li>
+          <li>✅ Fully secured with JWT, PBKDF2 encryption, and OAuth 2.0.</li>
+        </ul>
+        <div class="speaker-notes">
+          <strong>🎙️ What to say:</strong> "Thank you for your time and attention. Sentinel AI demonstrates how predictive AI can safeguard modern infrastructure. I am now open to any questions!"
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Navigation Bar -->
+    <div class="footer-bar">
+      <div class="counter" id="slideCounter">Slide 1 of 13</div>
+      <div class="controls">
+        <button class="btn" id="prevBtn" onclick="prevSlide()">◀ Previous</button>
+        <button class="btn" id="nextBtn" onclick="nextSlide()">Next ▶</button>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="kbd-hint">💡 Tip: Use Left ◀ and Right ▶ arrow keys on your keyboard to navigate slides</div>
+
+  <script>
+    let currentSlide = 0;
+    const slides = document.querySelectorAll('.slide');
+    const counter = document.getElementById('slideCounter');
+
+    function showSlide(index) {
+      slides.forEach((s, i) => {
+        s.classList.toggle('active', i === index);
+      });
+      counter.textContent = `Slide ${index + 1} of ${slides.length}`;
+    }
+
+    function nextSlide() {
+      if (currentSlide < slides.length - 1) {
+        currentSlide++;
+        showSlide(currentSlide);
+      }
+    }
+
+    function prevSlide() {
+      if (currentSlide > 0) {
+        currentSlide--;
+        showSlide(currentSlide);
+      }
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === 'Space') nextSlide();
+      if (e.key === 'ArrowLeft') prevSlide();
+    });
+  </script>
+</body>
+</html>

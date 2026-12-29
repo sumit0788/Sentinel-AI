@@ -1,0 +1,22 @@
+flowchart LR
+  Operator([Operator])
+  Google([Google identity provider])
+  GitHub([GitHub identity provider])
+  subgraph Sentinel_AI[Sentinel AI]
+    Signup((Register / sign in))
+    Dashboard((Open protected dashboard))
+    Fleet((Review fleet and live telemetry))
+    Risk((Inspect selected server risk))
+    Scenario((Run what-if prediction))
+    Report((Review incident / download report))
+    Logout((Sign out))
+  end
+  Operator --> Signup
+  Google --> Signup
+  GitHub --> Signup
+  Operator --> Dashboard
+  Operator --> Fleet
+  Operator --> Risk
+  Operator --> Scenario
+  Operator --> Report
+  Operator --> Logout
