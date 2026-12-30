@@ -65,3 +65,32 @@ test('rows go to the ML service compressed and with two decimals', async () => {
   assert.deepEqual(await ml.predictRisk([{ ...FLEET[0].baseline, cpu: 41.23456 }]), { risks: [0.2], by: 'xgboost' });
   assert.equal(sent[0][0], 41.23);
 });
+
+test('a sleeping ML service is woken once, and nobody waits for it', async () => {
+  let asleep = true;
+  let finishWaking;
+  let health = 0;
+  const fetchImpl = async (url) => {
+    if (url.endsWith('/health')) {
+      health += 1;
+      if (asleep && health === 1) throw new DOMException('slow', 'TimeoutError');
+      if (asleep) await new Promise((resolve) => { finishWaking = resolve; });
+      return Response.json({ version: 'v', threshold: 0.15, criticalThreshold: 0.5 });
+    }
+    return Response.json({ version: 'v', results: [{}], inferenceMs: 1 });
+  };
+  const ml = createMlClient({ origin: 'http://ml', retryMs: 0, fetchImpl });
+  const rows = [FLEET[0].baseline];
+  for (let i = 0; i < 4; i += 1) await ml.predictBatch(rows);
+  ml.wake();
+  assert.equal(health, 2); // the first try, then one patient request
+  assert.equal(ml.getEngine().name, 'fallback');
+  asleep = false;
+  finishWaking();
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  await ml.predictBatch(rows);
+  assert.equal(ml.getEngine().name, 'xgboost');
+  const before = health;
+  ml.wake();
+  assert.equal(health, before); // awake already
+});

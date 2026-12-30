@@ -107,7 +107,8 @@ app.use(express.json());
 app.use('/auth', authRoutes);
 
 app.get('/health', (_req, res) => {
-  res.json({ success: true, service: 'sentinel-ai-api' });
+  // Render sets the commit, which shows whether an update has arrived.
+  res.json({ success: true, service: 'sentinel-ai-api', version: process.env.RENDER_GIT_COMMIT?.slice(0, 7) });
 });
 
 const ml = createMlClient({ origin: mlApiOrigin, apiKey: process.env.ML_API_KEY, timeoutMs: Number(process.env.ML_TIMEOUT_MS || 2000) });
@@ -156,6 +157,14 @@ app.post('/api/telemetry', authenticateAgent, (req, res) => {
   lastUsed = Date.now();
   return res.status(202).json({ success: true });
 });
+
+// Opening the site is enough to start the ML service, so it is ready by the time someone has signed in.
+if (isProduction) {
+  app.use('/api', (_req, _res, next) => {
+    ml.wake();
+    next();
+  });
+}
 
 // Everything below needs a signed-in user.
 app.use('/api', authenticate, (_req, _res, next) => {

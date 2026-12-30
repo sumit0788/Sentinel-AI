@@ -18,6 +18,9 @@ const LABELS = {
   uptime_hours: ['Uptime', 'h']
 };
 
+const WAKE_TIMEOUT_MS = 120000;
+const AWAKE_MS = 10 * 60000; // free services sleep after 15 minutes
+
 const sigmoid = (x) => 1 / (1 + Math.exp(-x));
 const round4 = (x) => Number(x.toFixed(4));
 const round2 = (x) => Math.round(x * 100) / 100;
@@ -67,6 +70,8 @@ export function predictWithFallback(metrics) {
 
 export function createMlClient({ origin, apiKey, timeoutMs = 2000, retryMs = 10000, fetchImpl = fetch }) {
   let engine = { name: 'unknown' };
+  let waking = false;
+  let answeredAt = 0; // when the service last answered
   let retryAt = 0; // after a failure, use the backup for a while instead of waiting on every check
 
   function setEngine(next) {
@@ -84,10 +89,25 @@ export function createMlClient({ origin, apiKey, timeoutMs = 2000, retryMs = 100
     return response.json();
   }
 
+  // A free host puts the service to sleep and needs about a minute to start it.
+  // One patient request does that, while the backup model keeps answering.
+  function wake() {
+    if (waking || Date.now() - answeredAt < AWAKE_MS) return;
+    waking = true;
+    fetchImpl(`${origin}/health`, { signal: AbortSignal.timeout(WAKE_TIMEOUT_MS) })
+      .then((response) => {
+        if (!response.ok) return;
+        answeredAt = Date.now();
+        retryAt = 0;
+      })
+      .catch(() => {})
+      .finally(() => { waking = false; });
+  }
+
   // One request for every row, instead of one per server.
   async function predictBatch(rows) {
     try {
-      if (Date.now() < retryAt) throw new Error('Waiting before asking the ML service again');
+      if (waking || Date.now() < retryAt) throw new Error('Waiting before asking the ML service again');
       if (engine.name !== 'xgboost') {
         const health = await call('/health');
         if (health.threshold === undefined) throw new Error('ML service is an older version');
@@ -99,11 +119,16 @@ export function createMlClient({ origin, apiKey, timeoutMs = 2000, retryMs = 100
         });
       }
       const body = await call('/predict/batch', post({ items: rows }));
+      answeredAt = Date.now();
       // The service may have been restarted with a newly trained model.
       if (body.version !== engine.version) engine = { name: 'unknown' };
       return { results: body.results, inferenceMs: body.inferenceMs };
-    } catch (_error) {
+    } catch (error) {
       if (Date.now() >= retryAt) retryAt = Date.now() + retryMs;
+      if (error.name === 'TimeoutError') { // no answer at all: probably asleep
+        answeredAt = 0;
+        wake();
+      }
       const started = performance.now();
       setEngine({
         name: 'fallback',
@@ -131,5 +156,5 @@ export function createMlClient({ origin, apiKey, timeoutMs = 2000, retryMs = 100
     return { risks: rows.map((r) => predictWithFallback(r).probability), by: 'fallback' };
   }
 
-  return { predictBatch, predictRisk, getEngine: () => engine };
+  return { predictBatch, predictRisk, wake, getEngine: () => engine };
 }

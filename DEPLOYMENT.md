@@ -20,17 +20,9 @@ Render cannot reach a database on your own computer. Create a hosted PostgreSQL 
 
 ## 2. Site on Vercel
 
-From the `frontend` folder:
-
-```bash
-npx vercel login
-npx vercel link
-npx vercel deploy --prod
-```
-
-Note the production address, for example `https://your-site.vercel.app`.
-
-To deploy from GitHub instead, import the repository and set **Root Directory** to `frontend`. This matters: the `vercel.json` in the top folder is an older setup that runs the API as a Vercel function, where live updates cannot work.
+1. Import the GitHub repository.
+2. Set **Root Directory** to `frontend`. This matters: the `vercel.json` in the top folder is an older setup that runs the API as a Vercel function, where live updates cannot work.
+3. Deploy, then note the production address, for example `https://your-site.vercel.app`.
 
 ## 3. API and model service on Render
 
@@ -77,6 +69,12 @@ Until then those two buttons do not work. Email sign-in does.
 | Browser console | No CORS errors. One 401 before signing in is normal |
 
 `"engine": "fallback"` means the model service is asleep or unreachable. It is asked again every 10 seconds. If it stays that way, compare `ML_API_ORIGIN` with the model service's address.
+
+## Updating
+
+Push to `main`. Vercel publishes the site, and Render rebuilds the API when `backend/` changes and the model service when `ml/` changes. `/health` on the API shows the commit it runs. If a build fails, the version before it stays online.
+
+Settings and secrets are not in GitHub. Change those in the Render and Vercel dashboards.
 
 ## Good to know
 
