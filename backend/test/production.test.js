@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { gunzipSync } from 'node:zlib';
 import { normalizeOrigin, productionProblems } from '../config/env.js';
 import { createMlClient } from '../services/mlClient.js';
 import { FLEET } from '../services/simulator.js';
@@ -46,4 +47,21 @@ test('the ML key is sent only when there is one', async () => {
   await createMlClient({ origin: 'http://ml', apiKey: 'k', fetchImpl }).predictBatch([FLEET[0].baseline]);
   await createMlClient({ origin: 'http://ml', fetchImpl }).predictBatch([FLEET[0].baseline]);
   assert.deepEqual(seen, ['k', undefined]);
+});
+
+test('rows go to the ML service compressed and with two decimals', async () => {
+  let sent;
+  const fetchImpl = async (url, options) => {
+    if (url.endsWith('/health')) return Response.json({ version: 'v', threshold: 0.15, criticalThreshold: 0.5 });
+    if (url.endsWith('/predict/risk')) {
+      assert.equal(options.headers['Content-Encoding'], 'gzip');
+      sent = JSON.parse(gunzipSync(options.body)).rows;
+      return Response.json({ version: 'v', risks: [0.2] });
+    }
+    return Response.json({ version: 'v', results: [{}], inferenceMs: 1 });
+  };
+  const ml = createMlClient({ origin: 'http://ml', fetchImpl });
+  await ml.predictBatch([FLEET[0].baseline]);
+  assert.deepEqual(await ml.predictRisk([{ ...FLEET[0].baseline, cpu: 41.23456 }]), { risks: [0.2], by: 'xgboost' });
+  assert.equal(sent[0][0], 41.23);
 });

@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'fs';
+import { gzipSync } from 'zlib';
 import { FEATURES } from './telemetry.js';
 
 const MODELS_DIR = new URL('../../ml/models/', import.meta.url);
@@ -19,6 +20,14 @@ const LABELS = {
 
 const sigmoid = (x) => 1 / (1 + Math.exp(-x));
 const round4 = (x) => Number(x.toFixed(4));
+const round2 = (x) => Math.round(x * 100) / 100;
+
+// Compressed, because a host counts every byte sent and a forecast is over a thousand rows every two seconds.
+const post = (body) => ({
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'Content-Encoding': 'gzip' },
+  body: gzipSync(JSON.stringify(body))
+});
 
 export function readModelMetrics() {
   return JSON.parse(readFileSync(new URL('metrics.json', MODELS_DIR), 'utf8'));
@@ -89,11 +98,7 @@ export function createMlClient({ origin, apiKey, timeoutMs = 2000, retryMs = 100
           criticalThreshold: health.criticalThreshold
         });
       }
-      const body = await call('/predict/batch', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ items: rows })
-      });
+      const body = await call('/predict/batch', post({ items: rows }));
       // The service may have been restarted with a newly trained model.
       if (body.version !== engine.version) engine = { name: 'unknown' };
       return { results: body.results, inferenceMs: body.inferenceMs };
@@ -116,11 +121,8 @@ export function createMlClient({ origin, apiKey, timeoutMs = 2000, retryMs = 100
   async function predictRisk(rows) {
     if (engine.name === 'xgboost') {
       try {
-        const body = await call('/predict/risk', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ rows: rows.map((r) => FEATURES.map((f) => r[f])) })
-        });
+        // Readings have at most two decimals, so more in a forecast is only weight.
+        const body = await call('/predict/risk', post({ rows: rows.map((r) => FEATURES.map((f) => round2(r[f]))) }));
         return { risks: body.risks, by: 'xgboost' };
       } catch (_error) {
         // predictBatch notices and switches the engine on the next check.

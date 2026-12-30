@@ -6,6 +6,7 @@ services:
     name: sentinel-ai-ml
     runtime: python
     plan: free
+    region: singapore
     buildCommand: pip install -r ml/requirements.txt
     startCommand: uvicorn ml.api:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
@@ -22,6 +23,7 @@ services:
     name: sentinel-ai-api
     runtime: node
     plan: free
+    region: singapore
     # No rootDir: the API also reads ml/models/*.json.
     buildCommand: npm ci --prefix backend
     startCommand: npm start --prefix backend
@@ -52,19 +54,9 @@ services:
       # The free plan has a small share of a processor.
       - key: ML_TIMEOUT_MS
         value: "5000"
+      # The website's public address. Not a secret.
       - key: FRONTEND_ORIGIN
-        sync: false
+        value: https://sentinel-ai-beryl-ten.vercel.app
       - key: DATABASE_URL
         sync: false
-      - key: GOOGLE_CLIENT_ID
-        sync: false
-      - key: GOOGLE_CLIENT_SECRET
-        sync: false
-      - key: GOOGLE_CALLBACK_URL
-        sync: false
-      - key: GITHUB_CLIENT_ID
-        sync: false
-      - key: GITHUB_CLIENT_SECRET
-        sync: false
-      - key: GITHUB_CALLBACK_URL
-        sync: false
+      # Google and GitHub sign-in are added later in the dashboard. See DEPLOYMENT.md.

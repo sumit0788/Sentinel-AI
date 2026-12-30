@@ -70,7 +70,9 @@ const io = new Server(httpServer, {
     },
     methods: ['GET', 'POST', 'PUT', 'DELETE'],
     credentials: true
-  }
+  },
+  // Every update is about 100 KB of text, and 16 KB compressed.
+  perMessageDeflate: { threshold: 1024, serverNoContextTakeover: true }
 });
 
 app.use(helmet());
@@ -119,6 +121,12 @@ app.get('/health/ready', async (_req, res) => {
 
 const fleet = createFleet({ ml, tickMs });
 
+// In production the fleet stands still while nobody is looking, so an unused
+// site does not spend the host's monthly data. Development always runs.
+const IDLE_MS = 60000;
+let lastUsed = 0;
+const inUse = () => !isProduction || io.of('/').sockets.size > 0 || Date.now() - lastUsed < IDLE_MS;
+
 function broadcast() {
   io.emit('telemetryUpdate', fleet.snapshot());
 }
@@ -145,11 +153,15 @@ app.post('/api/telemetry', authenticateAgent, (req, res) => {
   if (!fleet.reportFromAgent({ id, name, metrics, estimated: list })) {
     return res.status(409).json({ success: false, message: 'That id belongs to a simulated server.' });
   }
+  lastUsed = Date.now();
   return res.status(202).json({ success: true });
 });
 
 // Everything below needs a signed-in user.
-app.use('/api', authenticate);
+app.use('/api', authenticate, (_req, _res, next) => {
+  lastUsed = Date.now();
+  next();
+});
 
 app.get('/api/me', (req, res) => {
   res.json({ success: true, user: req.user });
@@ -318,7 +330,7 @@ try {
 
 setInterval(async () => {
   try {
-    if (await fleet.tick()) broadcast();
+    if (inUse() && await fleet.tick()) broadcast();
   } catch (error) {
     console.error('Telemetry pass failed:', error);
   }

@@ -3,6 +3,7 @@ import hmac
 import json
 import os
 import time
+import zlib
 from pathlib import Path
 from typing import List
 
@@ -11,6 +12,8 @@ import numpy as np
 import pandas as pd
 from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
+from starlette.middleware.gzip import GZipMiddleware
+from starlette.responses import JSONResponse
 from xgboost import DMatrix
 
 try:
@@ -27,6 +30,50 @@ CRITICAL = BUNDLE['critical_threshold']
 METRICS_FILE = MODEL_DIR / 'metrics.json'
 
 app = FastAPI(title='Sentinel AI ML Service')
+
+MAX_BODY = 4 * 1024 * 1024  # unpacked; 8192 rows of ten numbers are far below this
+
+
+class GunzipRequests:
+    """Unpacks compressed request bodies, up to MAX_BODY."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        headers = dict(scope.get('headers') or [])
+        if scope['type'] != 'http' or headers.get(b'content-encoding') != b'gzip':
+            return await self.app(scope, receive, send)
+        unpack, body, more = zlib.decompressobj(wbits=31), b'', True
+        try:
+            while more:
+                message = await receive()
+                if message['type'] == 'http.disconnect':
+                    return
+                more = message.get('more_body', False)
+                body += unpack.decompress(message.get('body', b''), MAX_BODY + 1 - len(body))
+                if len(body) > MAX_BODY:
+                    return await JSONResponse({'detail': 'Body too large.'}, 413)(scope, receive, send)
+            if not unpack.eof:
+                raise zlib.error('incomplete')
+        except zlib.error:
+            return await JSONResponse({'detail': 'Body is not valid gzip.'}, 400)(scope, receive, send)
+        kept = [(k, v) for k, v in scope['headers'] if k not in (b'content-encoding', b'content-length')]
+        scope = {**scope, 'headers': [*kept, (b'content-length', str(len(body)).encode())]}
+        sent = False
+
+        async def unpacked():
+            nonlocal sent
+            if sent:
+                return await receive()
+            sent = True
+            return {'type': 'http.request', 'body': body, 'more_body': False}
+
+        return await self.app(scope, unpacked, send)
+
+
+app.add_middleware(GZipMiddleware, minimum_size=1024)
+app.add_middleware(GunzipRequests)
 
 
 def require_key(x_ml_key: str = Header(default='')):
